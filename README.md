@@ -69,7 +69,11 @@ isolated browser checks, and SVG material authoring. The regular checks require
 no browser installation. Keep development/test databases disposable; preserve
 existing `data/`, `backups/`, and SQLite sidecars.
 
-CI runs these checks, a deployment smoke test, and a container build/runtime check.
+CI runs these checks, a deployment smoke test, and a container build/runtime check
+on pushes to `main`. Run the checks locally before submitting or merging a pull
+request. The repository's GitHub Actions settings require maintainer approval
+for fork workflows from all external contributors, including repeat contributors.
+
 Run the container check locally with `bash scripts/smoke-container.sh` (Docker),
 or `CONTAINER_ENGINE=podman bash scripts/smoke-container.sh`. It uses disposable
 storage and checks nonroot startup with a read-only root filesystem, public
