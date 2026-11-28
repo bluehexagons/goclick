@@ -900,6 +900,12 @@ select:focus,
 }
 .click-button {
   --resting-shade: calc((1 - var(--ready-light, 0)) * (1 - var(--copper, 0)));
+  --thought-sweep: radial-gradient(
+    ellipse closest-side at center,
+    transparent max(0%, calc(var(--thought-radius, 0%) - var(--thought-wave-width, 21%))),
+    rgb(194 234 255 / var(--thought-wave, 0)) var(--thought-radius, 0%),
+    transparent calc(var(--thought-radius, 0%) + var(--thought-wave-width, 21%))
+  );
   position: absolute;
   inset: 0;
   width: 100%;
@@ -947,13 +953,9 @@ select:focus,
   --channel-shade: calc(17% * var(--resting-shade));
   --channel-glow: clamp(0%, calc(var(--glow-intensity, 0) * 180%), 100%);
   background:
-    radial-gradient(
-      ellipse closest-side at center,
-      transparent max(0%, calc(var(--thought-radius, 0%) - var(--thought-wave-width, 21%))),
-      rgb(247 230 255 / var(--thought-wave, 0)) var(--thought-radius, 0%),
-      transparent calc(var(--thought-radius, 0%) + var(--thought-wave-width, 21%))
-    ),
-    linear-gradient(rgb(219 148 255 / var(--thought-glow, 0)) 0 0),
+    linear-gradient(rgb(191 235 255 / calc(var(--thought-award-light, 0) * 0.6)) 0 0),
+    var(--thought-sweep),
+    linear-gradient(rgb(148 143 255 / calc(var(--thought-glow, 0) * 0.72)) 0 0),
     linear-gradient(
       color-mix(
           in srgb,
@@ -964,6 +966,19 @@ select:focus,
     ),
     linear-gradient(color-mix(in srgb, #68431d var(--channel-shade), transparent) 0 0);
   mask: url("./button-glow.svg") center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.thought-inlay {
+  display: none;
+}
+.button-stage:not(.is-rendered) .thought-inlay {
+  display: block;
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(rgb(217 252 255 / var(--thought-award-light, 0)) 0 0), var(--thought-sweep),
+    linear-gradient(rgb(74 155 255 / var(--thought-glow, 0)) 0 0);
+  mask: url("./button-thought.svg") center / 100% 100% no-repeat;
   pointer-events: none;
 }
 .button-label {
@@ -1036,7 +1051,8 @@ select:focus,
   outline: none;
 }
 @media (forced-colors: active) {
-  .button-stage:not(.is-rendered) .click-button::after {
+  .button-stage:not(.is-rendered) .click-button::after,
+  .thought-inlay {
     forced-color-adjust: none;
   }
   .click-button:is(

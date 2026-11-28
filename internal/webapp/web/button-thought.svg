@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="432" viewBox="0 0 260 144">
+  <title>Button — translation inlay mask</title>
+  <defs>
+    <filter id="bloom" x="0" y="0" width="260" height="144" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="1.7"/>
+    </filter>
+    <path id="inlays" d="M94 37l10-10h15l11-8l11 8h15l10 10M94 107l10 10h15l11 8l11-8h15l10-10"/>
+  </defs>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#inlays" stroke-width="5" opacity=".85" filter="url(#bloom)"/>
+    <use href="#inlays" stroke-width="1.35"/>
+  </g>
+  <path fill="#fff" d="M130 24l3 3l-3 3l-3-3zM130 114l3 3l-3 3l-3-3z"/>
+</svg>

@@ -160,6 +160,7 @@ async function harness(options = {}) {
   const requests = [];
   const storage = new Map(options.storage);
   let failStorage = false;
+  let thoughtAwards = 0;
   const feedback = [];
   let now = 1;
   const globals = {
@@ -213,7 +214,14 @@ async function harness(options = {}) {
     },
     tactileButtons: {
       values: () => [],
-      get: () => ({ clickAchievements: options.clickAchievements, reset() {}, respond() {} }),
+      get: () => ({
+        clickAchievements: options.clickAchievements,
+        awardThought() {
+          thoughtAwards++;
+        },
+        reset() {},
+        respond() {},
+      }),
     },
     fetch: (url, options) => {
       requests.push({ url, method: options.method || "GET" });
@@ -252,6 +260,7 @@ async function harness(options = {}) {
     startupRequests,
     storage,
     feedback,
+    thoughtAwards: () => thoughtAwards,
     runTimers(maxDelay = Infinity) {
       for (;;) {
         const timer = [...timers].find(([, { delay }]) => (delay ?? 0) <= maxDelay);
@@ -1995,6 +2004,8 @@ test("local button achievements record interactions without clicks and persist w
   assert.equal(h.element("#achievement-count").textContent, "3 / 23");
   await button.fire("click");
   assert.equal(h.element("#achievement-count").textContent, "8 / 23");
+  assert.equal(h.thoughtAwards(), 1);
+  assert.equal(h.feedback.at(-1).ms, undefined, "Award follows the save before simulated ping");
   assert.match(h.element("#achievement-notice-names").textContent, /Off-Grid/);
   assert.match(h.element("#achievement-notice-names").textContent, /Slacking Off/);
   assert.match(h.element("#achievement-notice-names").textContent, /Rebound/);
@@ -2005,6 +2016,27 @@ test("local button achievements record interactions without clicks and persist w
   assert.equal(saved.button_achievements, 255);
   assert.equal(saved.click_count.count, 1);
   assert.deepEqual(h.requests, []);
+});
+
+test("Hold that Thought peaks only when a new badge is confirmed by an account save", async () => {
+  const h = await harness({ clickAchievements: 16 });
+  const button = h.element("#click-button");
+  h.fetch(async () => response({}, 500));
+  await button.fire("click");
+  assert.equal(h.thoughtAwards(), 0);
+
+  const saved = deferred();
+  h.fetch(() => saved.promise);
+  const clicking = button.fire("click");
+  assert.equal(h.thoughtAwards(), 0);
+  saved.resolve(response({ ...counters(11), button_achievements: 16 }));
+  await clicking;
+  assert.match(h.element("#achievement-notice-names").textContent, /Hold that Thought/);
+  assert.equal(h.thoughtAwards(), 1);
+
+  h.fetch(async () => response({ ...counters(12), button_achievements: 16 }));
+  await button.fire("click");
+  assert.equal(h.thoughtAwards(), 1);
 });
 
 test("each socket can be recorded while the other socket is saving", async () => {

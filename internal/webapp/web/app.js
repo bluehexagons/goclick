@@ -1031,20 +1031,21 @@
   }
   var thoughtHoldDuration = 2e3;
   var thoughtSettleDuration = 240;
-  var thoughtReleaseDuration = 155;
+  var thoughtReleaseDuration = 190;
+  var thoughtAwardDuration = 540;
   var thoughtWaveWidth = 0.21;
   function thoughtLighting(elapsed, reducedMotion) {
-    if (reducedMotion) return { glow: elapsed < thoughtHoldDuration ? 0.27 : 0.76, wave: 0 };
+    if (reducedMotion) return { glow: elapsed < thoughtHoldDuration ? 0.38 : 0.85, wave: 0 };
     if (elapsed >= thoughtHoldDuration) {
       const settle = Math.max(0, 1 - (elapsed - thoughtHoldDuration) / thoughtSettleDuration);
-      return { glow: 0.78 + 0.2 * settle ** 2, wave: 0 };
+      return { glow: 0.77 + 0.12 * settle ** 2, wave: 0 };
     }
     const swell = (start, duration) => Math.min(1, Math.max(0, (elapsed - start) / duration));
     const second = elapsed >= 1e3;
     const beat = second ? swell(1e3, thoughtHoldDuration - 1e3) : swell(120, 770);
     return {
-      glow: 0.32 * swell(110, 680) + 0.22 * swell(1e3, thoughtHoldDuration - 1e3),
-      wave: (second ? 0.63 : 0.43) * Math.sin(Math.PI * beat),
+      glow: 0.4 * swell(110, 680) + 0.24 * swell(1e3, thoughtHoldDuration - 1e3),
+      wave: (second ? 0.75 : 0.57) * Math.sin(Math.PI * beat),
       radius: 0.31 + 0.94 * beat
     };
   }
@@ -1293,7 +1294,7 @@
   // frontend/button-3d.ts
   var ATLAS_WIDTH = 780;
   var LAYER_HEIGHT = 432;
-  var ATLAS_LAYERS = 3;
+  var ATLAS_LAYERS = 4;
   var ATLAS_HEIGHT = LAYER_HEIGHT * ATLAS_LAYERS;
   var LABEL_FONT_SIZE = 114;
   var LABEL_MAX_WIDTH = 560;
@@ -1351,7 +1352,7 @@
     uniform float response;
     uniform float responseProgress;
     uniform float holdLight;
-    uniform vec3 thoughtLight;
+    uniform vec4 thoughtLight;
     uniform float powerLight;
     uniform float readyLight;
     uniform vec3 responseColor;
@@ -1406,9 +1407,12 @@
       gold += lightColor * luminous * energy * .2 * frontFace;
       float distanceToWave = abs(length((texCoord - .5) * 2.) - thoughtLight.z);
       float thoughtWave = thoughtLight.y * max(0., 1. - distanceToWave / ${thoughtWaveWidth});
-      float thoughtMix = luminous * frontFace * (1. - .65 * response);
-      gold = mix(gold, vec3(.86, .58, 1.), thoughtLight.x * thoughtMix);
-      gold = mix(gold, vec3(.97, .9, 1.), thoughtWave * thoughtMix);
+      float thoughtMix = luminous * frontFace;
+      gold = mix(gold, vec3(.58, .56, 1.), thoughtLight.x * .72 * thoughtMix);
+      gold = mix(gold, vec3(.75, .92, 1.), max(thoughtWave, thoughtLight.w * .6) * thoughtMix);
+      float inlays = texture2D(surfaceAtlas, vec2(texCoord.x, (texCoord.y + 3.) / ${ATLAS_LAYERS}. )).a * frontFace;
+      gold = mix(gold, vec3(.29, .61, 1.12), thoughtLight.x * inlays);
+      gold = mix(gold, vec3(.85, 1.05, 1.14), max(thoughtWave, thoughtLight.w) * inlays);
       vec3 bareFace = gold;
       // Move the inscription inside the face, independently of the solid.
       vec2 labelUV = (texCoord - vec2(.5, .5 + letteringPose.z)) / letteringPose.xy + .5;
@@ -1559,7 +1563,7 @@
     }
     const label = document.createElement("canvas");
     let labelContext = null;
-    const layers = [null, null];
+    const layers = [];
     const lettering = required(".button-label", button);
     let atlasDirty = true;
     let paintedText = "";
@@ -1577,6 +1581,8 @@
       labelContext.fillRect(0, 0, ATLAS_WIDTH, LAYER_HEIGHT);
       if (layers[0]) labelContext.drawImage(layers[0], 0, 0, ATLAS_WIDTH, LAYER_HEIGHT);
       if (layers[1]) labelContext.drawImage(layers[1], 0, LAYER_HEIGHT, ATLAS_WIDTH, LAYER_HEIGHT);
+      if (layers[2])
+        labelContext.drawImage(layers[2], 0, LAYER_HEIGHT * 3, ATLAS_WIDTH, LAYER_HEIGHT);
       paintedText = lettering.textContent;
       paintedDirection = lettering.dir === "rtl" ? "rtl" : "ltr";
       labelContext.direction = paintedDirection;
@@ -1782,11 +1788,12 @@
       gl2.uniform1f(uniforms.response, state.response || 0);
       gl2.uniform1f(uniforms.responseProgress, state.responseProgress || 0);
       gl2.uniform1f(uniforms.holdLight, state.holdLight ?? 0);
-      gl2.uniform3f(
+      gl2.uniform4f(
         uniforms.thoughtLight,
         state.thoughtLight?.glow ?? 0,
         state.thoughtLight?.wave ?? 0,
-        state.thoughtLight?.radius ?? 0
+        state.thoughtLight?.radius ?? 0,
+        state.thoughtAwardLight ?? 0
       );
       gl2.uniform1f(uniforms.powerLight, (state.drainLight ?? 0) + (state.bootLight ?? 0));
       gl2.uniform1f(uniforms.readyLight, state.readyLight ?? 0);
@@ -1834,7 +1841,7 @@
       if (visible2()) resume();
       else suspend2();
     });
-    const sources = ["./button-material.svg", "./button-glow.svg"];
+    const sources = ["./button-material.svg", "./button-glow.svg", "./button-thought.svg"];
     for (const [index, source] of sources.entries()) {
       const image = new Image();
       image.onload = () => {
@@ -1861,7 +1868,13 @@
     unpowered: { count: 5, reach: 24, lifetime: 350, colors: steel, style: "dust", fall: 17 },
     hold: { count: 3, reach: 15, lifetime: 280, colors: mint, style: "chip" },
     thought: { count: 4, reach: 25, lifetime: 400, colors: violet, style: "chip" },
-    thoughtReady: { count: 4, reach: 22, lifetime: 260, colors: violet, style: "spark" },
+    thoughtAward: {
+      count: 12,
+      reach: 49,
+      lifetime: 440,
+      colors: ["#ffffff", "#aaf1ff", "#a9b9ff"],
+      style: "spark"
+    },
     fast: { count: 4, reach: 26, lifetime: 205, colors: mint, style: "spark" },
     saved: { count: 4, reach: 28, lifetime: 325, colors: ["#d3edff", "#74bfff"], style: "chip" },
     slow: { count: 5, reach: 33, lifetime: 490, colors: violet, style: "chip", ring: true },
@@ -5154,13 +5167,17 @@
           current.thoughtLight = thoughtLighting(time - pressedAt, reducedMotion.matches);
         else if (thoughtReleasedAt !== null) {
           const remaining = clamp(1 - (time - thoughtReleasedAt) / thoughtReleaseDuration, 0, 1);
-          current.thoughtLight = { glow: 0.64 * remaining ** 2, wave: 0 };
+          current.thoughtLight = { glow: 0.42 * remaining ** 2, wave: 0 };
         }
       }
       const { glow: thoughtGlow, wave, radius = 0 } = current.thoughtLight ?? { glow: 0, wave: 0 };
-      const thoughtMix = 1 - 0.65 * current.response;
-      rig.style.setProperty("--thought-glow", (thoughtGlow * thoughtMix).toFixed(3));
-      rig.style.setProperty("--thought-wave", (wave * thoughtMix).toFixed(3));
+      const awardElapsed = thoughtAwardedAt === null ? Infinity : time - thoughtAwardedAt;
+      if (awardElapsed >= thoughtAwardDuration) thoughtAwardedAt = null;
+      const awardLight = thoughtAwardedAt === null ? 0 : reducedMotion.matches ? 1 : clamp((thoughtAwardDuration - awardElapsed) / (thoughtAwardDuration - 75), 0, 1) ** 1.6;
+      current.thoughtAwardLight = awardLight;
+      rig.style.setProperty("--thought-glow", thoughtGlow.toFixed(3));
+      rig.style.setProperty("--thought-wave", wave.toFixed(3));
+      rig.style.setProperty("--thought-award-light", awardLight.toFixed(3));
       rig.style.setProperty("--thought-radius", `${(radius * 100).toFixed(1)}%`);
       const lettering = projectButtonLettering(current);
       rig.style.setProperty("--label-scale-x", lettering.scaleX.toFixed(3));
@@ -5296,7 +5313,7 @@
       const animatingPower = plugProgress2(time) < 1 || drainStartedAt !== null && time - drainStartedAt < powerDrainDuration;
       const swinging = plugState === "unplugged" && !reducedMotion.matches && plugSwing.step(current.x, button.offsetWidth, dt);
       const readoutMoving = paint2(time, dt);
-      frame = (moving || animatingPower || thoughtReleasedAt !== null || thoughtHold && time - pressedAt < thoughtHoldDuration + thoughtSettleDuration || bootStartedAt !== null || labelChangedAt !== null || swinging || seating || slackChange || readoutMoving) && !document.hidden ? requestAnimationFrame(tick2) : 0;
+      frame = (moving || animatingPower || thoughtReleasedAt !== null || thoughtAwardedAt !== null || thoughtHold && time - pressedAt < thoughtHoldDuration + thoughtSettleDuration || bootStartedAt !== null || labelChangedAt !== null || swinging || seating || slackChange || readoutMoving) && !document.hidden ? requestAnimationFrame(tick2) : 0;
       if (!frame) lastFrame = 0;
     }, animate2 = function() {
       if (reducedMotion.matches) {
@@ -5344,7 +5361,6 @@
       if (!isSurpriseLabel2()) return;
       const timer = window.setTimeout(() => {
         announceThought2(true);
-        if (!clickBlocked()) emitFace2("thoughtReady");
         animate2();
       }, thoughtHoldDuration);
       thoughtHold = { language: label.lang, timer };
@@ -5355,6 +5371,20 @@
       announceThought2();
     }, thoughtAchievement2 = function() {
       return thoughtHold && thoughtHold.language === label.lang && isSurpriseLabel2() && performance.now() - pressedAt >= thoughtHoldDuration ? buttonAchievementBits.holdThatThought : 0;
+    }, awardThought2 = function() {
+      if (document.hidden || !stage.clientWidth || !stage.clientHeight) return;
+      thoughtAwardedAt = performance.now();
+      thoughtReleasedAt = null;
+      emitFace2("thoughtAward");
+      if (!reducedMotion.matches) paint2();
+      animate2();
+      if (reducedMotion.matches) {
+        window.clearTimeout(thoughtAwardTimer);
+        thoughtAwardTimer = window.setTimeout(() => {
+          thoughtAwardedAt = null;
+          paint2();
+        }, thoughtAwardDuration);
+      }
     }, clearThoughtEcho2 = function() {
       window.clearTimeout(thoughtEchoTimer);
       thoughtEcho?.remove();
@@ -5489,6 +5519,8 @@
       return true;
     }, reset2 = function(cancelled = true) {
       if (cancelled) {
+        thoughtAwardedAt = null;
+        window.clearTimeout(thoughtAwardTimer);
         clearThoughtEcho2();
         particles.clear();
       }
@@ -5696,7 +5728,7 @@
         paint2();
       });
     };
-    emitFace = emitFace2, readyTarget = readyTarget2, plugProgress = plugProgress2, buttonStaysPut = buttonStaysPut2, isOverParkedButton = isOverParkedButton2, cordSlackAmount = cordSlackAmount2, alignPlug = alignPlug2, bootIfVisible = bootIfVisible2, updatePower = updatePower2, reconnectPlug = reconnectPlug2, activatePlug = activatePlug2, paint = paint2, moveReadout = moveReadout2, tick = tick2, animate = animate2, setPhase = setPhase2, scheduleHoldBeat = scheduleHoldBeat2, isSurpriseLabel = isSurpriseLabel2, announceThought = announceThought2, startThoughtHold = startThoughtHold2, clearThoughtHold = clearThoughtHold2, thoughtAchievement = thoughtAchievement2, clearThoughtEcho = clearThoughtEcho2, echoSurpriseLabel = echoSurpriseLabel2, begin = begin2, aimHover = aimHover2, refreshHover = refreshHover2, aimTilt = aimTilt2, release = release2, keepParkedButtonInView = keepParkedButtonInView2, reset = reset2, clearResponse = clearResponse2, respond = respond2, aimPointers = aimPointers2, showStrike = showStrike2, activateRelease = activateRelease2, pressOutlet = pressOutlet2, endPointer = endPointer2, scheduleRenderer = scheduleRenderer2;
+    emitFace = emitFace2, readyTarget = readyTarget2, plugProgress = plugProgress2, buttonStaysPut = buttonStaysPut2, isOverParkedButton = isOverParkedButton2, cordSlackAmount = cordSlackAmount2, alignPlug = alignPlug2, bootIfVisible = bootIfVisible2, updatePower = updatePower2, reconnectPlug = reconnectPlug2, activatePlug = activatePlug2, paint = paint2, moveReadout = moveReadout2, tick = tick2, animate = animate2, setPhase = setPhase2, scheduleHoldBeat = scheduleHoldBeat2, isSurpriseLabel = isSurpriseLabel2, announceThought = announceThought2, startThoughtHold = startThoughtHold2, clearThoughtHold = clearThoughtHold2, thoughtAchievement = thoughtAchievement2, awardThought = awardThought2, clearThoughtEcho = clearThoughtEcho2, echoSurpriseLabel = echoSurpriseLabel2, begin = begin2, aimHover = aimHover2, refreshHover = refreshHover2, aimTilt = aimTilt2, release = release2, keepParkedButtonInView = keepParkedButtonInView2, reset = reset2, clearResponse = clearResponse2, respond = respond2, aimPointers = aimPointers2, showStrike = showStrike2, activateRelease = activateRelease2, pressOutlet = pressOutlet2, endPointer = endPointer2, scheduleRenderer = scheduleRenderer2;
     const maybeStage = button.closest(".button-stage");
     if (!maybeStage) throw new Error("Tactile button needs a stage");
     const stage = maybeStage;
@@ -5773,6 +5805,8 @@
     let releaseAchievements = 0;
     let thoughtHold = null;
     let thoughtReleasedAt = null;
+    let thoughtAwardedAt = null;
+    let thoughtAwardTimer = 0;
     let thoughtEcho = null;
     let thoughtEchoTimer = 0;
     let pressedAt = 0, pressFrom = 0, releasedAt = null, releaseDepth = 0, releaseCopper = 0, releaseDuration = TAP_RELEASE_MS, holdTimer = 0, beatTimer = 0, phase = "idle";
@@ -6053,6 +6087,7 @@
       get clickAchievements() {
         return releaseAchievements | (cordSlack ? buttonAchievementBits.slackClick : 0) | (plugState === "unplugged" ? buttonAchievementBits.offGrid : 0);
       },
+      awardThought: awardThought2,
       reset: reset2,
       respond: respond2
     });
@@ -6080,6 +6115,7 @@
   var startThoughtHold;
   var clearThoughtHold;
   var thoughtAchievement;
+  var awardThought;
   var clearThoughtEcho;
   var echoSurpriseLabel;
   var begin;
@@ -7540,8 +7576,12 @@
     const displayedClicks = displayedCounters.click_count?.count ?? 0;
     if (!allowDecrease && clicks && Number.isFinite(displayedClicks) && clicks.count < displayedClicks)
       return;
-    displayedCounters = allowDecrease ? data : mergeButtonAchievements(data, displayedCounters.button_achievements);
+    const previousAchievements = displayedCounters.button_achievements ?? 0;
+    displayedCounters = allowDecrease ? data : mergeButtonAchievements(data, previousAchievements);
     const progress = renderProgress(displayedCounters, localMode, announce);
+    const newAchievements = (displayedCounters.button_achievements ?? 0) & ~previousAchievements;
+    if (announce && currentView === "game" && newAchievements & buttonAchievementBits.holdThatThought)
+      tactileButtons.get(clickButton)?.awardThought();
     for (const [id, count, unit] of [
       ["click-count", clicks?.count ?? 0],
       ["day-streak", data.streak_counter_day?.count ?? 0, "day"],

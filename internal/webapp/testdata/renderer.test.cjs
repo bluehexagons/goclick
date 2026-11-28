@@ -266,17 +266,17 @@ test("a failed asynchronous texture upload restores the CSS button", () => {
   assert.equal(h.paintedImages.at(-1), h.images[0]);
 });
 
-test("material and glow assets can arrive in either order without losing a layer", () => {
+test("material and both glow masks can arrive out of order without losing a layer", () => {
   for (const order of [
-    [0, 1],
-    [1, 0],
+    [0, 1, 2],
+    [2, 1, 0],
   ]) {
     const h = renderer();
     assert.equal(h.images[1].src, "./button-glow.svg");
-    h.images[order[0]].onload();
-    h.images[order[1]].onload();
-    assert.deepEqual(h.paintedImages.slice(-2), h.images);
-    assert.equal(h.uploads(), 3);
+    assert.equal(h.images[2].src, "./button-thought.svg");
+    for (const index of order) h.images[index].onload();
+    assert.deepEqual(h.paintedImages.slice(-3), h.images);
+    assert.equal(h.uploads(), 4);
     assert.equal(h.classes.has("is-rendered"), true);
   }
 });

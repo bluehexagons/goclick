@@ -25,7 +25,7 @@ func loadPublicAssets(static fs.FS) (map[string]frontendAsset, error) {
 	for _, name := range []string{
 		"index.html", "app.js", "app.css", "admin.js", "admin.css", "favicon.svg",
 		"icons.svg", "achievement-icons.svg", "language-flags.svg",
-		"button-material.svg", "button-glow.svg", "background-grain.svg",
+		"button-material.svg", "button-glow.svg", "button-thought.svg", "background-grain.svg",
 	} {
 		content, err := fs.ReadFile(static, name)
 		if err != nil {

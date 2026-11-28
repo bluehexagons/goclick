@@ -17,6 +17,7 @@ const assets = [
   "background-grain.svg",
   "button-material.svg",
   "button-glow.svg",
+  "button-thought.svg",
 ];
 const index = html.replace(gameRoot, '<html lang="en" data-offline-only>');
 const worker = await readFile(new URL("./pages-worker.js", import.meta.url), "utf8");

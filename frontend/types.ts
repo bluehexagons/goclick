@@ -86,6 +86,7 @@ export interface ButtonState {
   powered?: boolean;
   holdLight?: number;
   thoughtLight?: { glow: number; wave: number; radius?: number };
+  thoughtAwardLight?: number;
   drainLight?: number;
   bootLight?: number;
   readyLight?: number;
@@ -106,6 +107,7 @@ export interface ButtonState {
 }
 export interface ButtonController {
   readonly clickAchievements: number;
+  awardThought(): void;
   reset(cancelled?: boolean): void;
   respond(state: ResponseState, effect?: ButtonResponseEffect): void;
 }

@@ -50,10 +50,11 @@ hover or keyboard focus eases that shading away to reveal the original finish.
 Reduced motion changes the shading immediately.
 When the label changes language, the new lettering appears immediately and
 fades to full opacity over 180 ms. Reduced motion skips the fade.
-Holding a surprise translation sends two lilac pulses through the existing
-engraved channels. The inlays brighten at two seconds to cue release and leave
-a brief glow after a completed hold. Reduced motion uses two steady levels of
-illumination, and the release prompt is also announced to screen readers.
+Holding a surprise translation sends two blue pulses through a dedicated pair of
+engraved chevrons. The inlays brighten at two seconds to cue release. When the
+saved click first unlocks Hold that Thought, the chevrons light up white-blue
+and the rim throws sparks. Reduced motion uses steady levels of illumination,
+and the release prompt is also announced to screen readers.
 The button tilts toward the mouse, including after it has been unplugged or
 parked with cord slack. A parked button uses its level footprint for hover
 so a stationary cursor near an edge keeps the same tilt.
@@ -186,15 +187,17 @@ reseats the plug and preserves the badge.
 
 ## Material authoring
 
-The button uses two editable Inkscape SVGs:
+The button uses three editable SVGs:
 
 - [`button-material.svg`](../internal/webapp/web/button-material.svg) supplies
   neutral metal grain, irregular wear patches, clustered grit, horizontal
   brushing, small pits/scuffs, a machined rim, and engraved channels.
-- [`button-glow.svg`](../internal/webapp/web/button-glow.svg) marks only the
-  regions that emit light.
+- [`button-glow.svg`](../internal/webapp/web/button-glow.svg) masks the ordinary
+  light channels.
+- [`button-thought.svg`](../internal/webapp/web/button-thought.svg) masks the
+  translation inlays so a normal press leaves them dark.
 
-Both use a 260 × 144 viewBox and a 780 × 432 image size. Keep the material
+All three use a 260 × 144 viewBox and a 780 × 432 image size. Keep the material
 grayscale (`#808080` is neutral) and the glow mask white on transparent. Match
 channel coordinates between files and keep the lettering area legible. The game
 supplies gold/copper colors and press/response illumination. These are separate
@@ -203,8 +206,8 @@ layers, so material contrast should not depend on a particular response color.
 Use different scales and distributions for wear, grit, and brushed stripes;
 repeating a single noise field creates visible bands across the broad face.
 The SVG's named layers keep each contribution editable. The renderer packs
-material, glow, and lettering into a three-layer atlas; the CSS fallback uses
-the same SVG assets. Neither image blocks input, and no PNG export is needed.
+material, both light masks, and lettering into a four-layer atlas. The CSS
+fallback uses the same SVG assets, which let pointer input pass through.
 [`background-grain.svg`](../internal/webapp/web/background-grain.svg) supplies
 the quieter page texture through a soft-light blend.
 

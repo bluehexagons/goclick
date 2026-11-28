@@ -59,14 +59,15 @@ export function holdLighting(elapsed: number) {
 
 export const thoughtHoldDuration = 2000;
 export const thoughtSettleDuration = 240;
-export const thoughtReleaseDuration = 155;
+export const thoughtReleaseDuration = 190;
+export const thoughtAwardDuration = 540;
 export const thoughtWaveWidth = 0.21;
 
 export function thoughtLighting(elapsed: number, reducedMotion: boolean) {
-  if (reducedMotion) return { glow: elapsed < thoughtHoldDuration ? 0.27 : 0.76, wave: 0 };
+  if (reducedMotion) return { glow: elapsed < thoughtHoldDuration ? 0.38 : 0.85, wave: 0 };
   if (elapsed >= thoughtHoldDuration) {
     const settle = Math.max(0, 1 - (elapsed - thoughtHoldDuration) / thoughtSettleDuration);
-    return { glow: 0.78 + 0.2 * settle ** 2, wave: 0 };
+    return { glow: 0.77 + 0.12 * settle ** 2, wave: 0 };
   }
   // Two pulses run out along the inlays, with the second one gathering more light.
   const swell = (start: number, duration: number) =>
@@ -74,8 +75,8 @@ export function thoughtLighting(elapsed: number, reducedMotion: boolean) {
   const second = elapsed >= 1000;
   const beat = second ? swell(1000, thoughtHoldDuration - 1000) : swell(120, 770);
   return {
-    glow: 0.32 * swell(110, 680) + 0.22 * swell(1000, thoughtHoldDuration - 1000),
-    wave: (second ? 0.63 : 0.43) * Math.sin(Math.PI * beat),
+    glow: 0.4 * swell(110, 680) + 0.24 * swell(1000, thoughtHoldDuration - 1000),
+    wave: (second ? 0.75 : 0.57) * Math.sin(Math.PI * beat),
     radius: 0.31 + 0.94 * beat,
   };
 }

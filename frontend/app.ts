@@ -27,7 +27,7 @@ import {
 import type { Language } from "./i18n.js";
 import type { MessageKey } from "./messages.js";
 import { parseStoredTimestamp } from "./timestamp.js";
-import { buttonAchievementMask, buttonInteractionBits } from "./types.js";
+import { buttonAchievementBits, buttonAchievementMask, buttonInteractionBits } from "./types.js";
 import type { Activation, ButtonInteraction, User, Counters, GameState } from "./types.js";
 import {
   clearAchievementNotice,
@@ -492,10 +492,12 @@ function renderCounters(data: Counters, allowDecrease = false, announce = false)
     clicks.count < displayedClicks
   )
     return;
-  displayedCounters = allowDecrease
-    ? data
-    : mergeButtonAchievements(data, displayedCounters.button_achievements);
+  const previousAchievements = displayedCounters.button_achievements ?? 0;
+  displayedCounters = allowDecrease ? data : mergeButtonAchievements(data, previousAchievements);
   const progress = renderProgress(displayedCounters, localMode, announce);
+  const newAchievements = (displayedCounters.button_achievements ?? 0) & ~previousAchievements;
+  if (announce && currentView === "game" && newAchievements & buttonAchievementBits.holdThatThought)
+    tactileButtons.get(clickButton)?.awardThought();
   for (const [id, count, unit] of [
     ["click-count", clicks?.count ?? 0],
     ["day-streak", data.streak_counter_day?.count ?? 0, "day"],

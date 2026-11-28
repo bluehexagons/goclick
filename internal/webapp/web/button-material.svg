@@ -418,5 +418,8 @@
     <path d="M30 27H54L65 38H77M230 31V45L218 57V72
       M28 105H49L61 93H74M177 117H195L208 104H229"
       stroke="#bdbdbd" stroke-width="0.3" transform="translate(0 1)"/>
+    <path id="translation-inlays" d="M94 37l10-10h15l11-8l11 8h15l10 10M94 107l10 10h15l11 8l11-8h15l10-10"/>
+    <use href="#translation-inlays" stroke="#bdbdbd" stroke-width=".4" transform="translate(0 1)"/>
+    <path fill="#363636" stroke="none" d="M130 24l3 3l-3 3l-3-3zM130 114l3 3l-3 3l-3-3z"/>
   </g>
 </svg>

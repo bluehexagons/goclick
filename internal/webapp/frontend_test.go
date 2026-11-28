@@ -79,7 +79,7 @@ func TestFrontendOnlyServesPublicAssets(t *testing.T) {
 	for _, target := range []string{
 		"/", "/index.html", "/app.js", "/app.css",
 		"/admin.js", "/admin.css", "/favicon.svg", "/icons.svg", "/achievement-icons.svg", "/language-flags.svg",
-		"/button-material.svg", "/button-glow.svg", "/background-grain.svg",
+		"/button-material.svg", "/button-glow.svg", "/button-thought.svg", "/background-grain.svg",
 	} {
 		response := httptest.NewRecorder()
 		app.frontend(response, httptest.NewRequest(http.MethodGet, target, nil))

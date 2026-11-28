@@ -2,11 +2,11 @@ import { projectButtonLettering, projectButtonScene, thoughtWaveWidth } from "./
 import { required } from "./dom.js";
 import type { ButtonState, Renderer } from "./types.js";
 
-// Three stacked atlas layers: authored albedo, emission mask, then lettering.
+// Stacked layers: authored albedo, emission mask, lettering, and translation inlays.
 // Keep canvas painting and shader texel offsets tied to the same dimensions.
 const ATLAS_WIDTH = 780;
 const LAYER_HEIGHT = 432;
-const ATLAS_LAYERS = 3;
+const ATLAS_LAYERS = 4;
 const ATLAS_HEIGHT = LAYER_HEIGHT * ATLAS_LAYERS;
 const LABEL_FONT_SIZE = 114;
 const LABEL_MAX_WIDTH = 560;
@@ -69,7 +69,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     uniform float response;
     uniform float responseProgress;
     uniform float holdLight;
-    uniform vec3 thoughtLight;
+    uniform vec4 thoughtLight;
     uniform float powerLight;
     uniform float readyLight;
     uniform vec3 responseColor;
@@ -124,9 +124,12 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       gold += lightColor * luminous * energy * .2 * frontFace;
       float distanceToWave = abs(length((texCoord - .5) * 2.) - thoughtLight.z);
       float thoughtWave = thoughtLight.y * max(0., 1. - distanceToWave / ${thoughtWaveWidth});
-      float thoughtMix = luminous * frontFace * (1. - .65 * response);
-      gold = mix(gold, vec3(.86, .58, 1.), thoughtLight.x * thoughtMix);
-      gold = mix(gold, vec3(.97, .9, 1.), thoughtWave * thoughtMix);
+      float thoughtMix = luminous * frontFace;
+      gold = mix(gold, vec3(.58, .56, 1.), thoughtLight.x * .72 * thoughtMix);
+      gold = mix(gold, vec3(.75, .92, 1.), max(thoughtWave, thoughtLight.w * .6) * thoughtMix);
+      float inlays = texture2D(surfaceAtlas, vec2(texCoord.x, (texCoord.y + 3.) / ${ATLAS_LAYERS}. )).a * frontFace;
+      gold = mix(gold, vec3(.29, .61, 1.12), thoughtLight.x * inlays);
+      gold = mix(gold, vec3(.85, 1.05, 1.14), max(thoughtWave, thoughtLight.w) * inlays);
       vec3 bareFace = gold;
       // Move the inscription inside the face, independently of the solid.
       vec2 labelUV = (texCoord - vec2(.5, .5 + letteringPose.z)) / letteringPose.xy + .5;
@@ -292,7 +295,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
   }
   const label = document.createElement("canvas");
   let labelContext: CanvasRenderingContext2D | null = null;
-  const layers: [HTMLImageElement | null, HTMLImageElement | null] = [null, null];
+  const layers: (HTMLImageElement | undefined)[] = [];
   const lettering = required(".button-label", button);
   let atlasDirty = true;
   let paintedText = "";
@@ -305,13 +308,14 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     if (!labelContext || atlasLost()) throw new Error("Button atlas canvas unavailable");
     if (label.width !== ATLAS_WIDTH) label.width = ATLAS_WIDTH;
     if (label.height !== ATLAS_HEIGHT) label.height = ATLAS_HEIGHT;
-    // Neutral metal and an unlit mask keep the first frame usable before
-    // either image finishes loading.
+    // Neutral metal and unlit masks keep the first frame usable before the images load.
     labelContext.clearRect(0, 0, ATLAS_WIDTH, ATLAS_HEIGHT);
     labelContext.fillStyle = "#808080";
     labelContext.fillRect(0, 0, ATLAS_WIDTH, LAYER_HEIGHT);
     if (layers[0]) labelContext.drawImage(layers[0], 0, 0, ATLAS_WIDTH, LAYER_HEIGHT);
     if (layers[1]) labelContext.drawImage(layers[1], 0, LAYER_HEIGHT, ATLAS_WIDTH, LAYER_HEIGHT);
+    if (layers[2])
+      labelContext.drawImage(layers[2], 0, LAYER_HEIGHT * 3, ATLAS_WIDTH, LAYER_HEIGHT);
     paintedText = lettering.textContent;
     paintedDirection = lettering.dir === "rtl" ? "rtl" : "ltr";
     labelContext.direction = paintedDirection;
@@ -531,11 +535,12 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     gl.uniform1f(uniforms.response, state.response || 0);
     gl.uniform1f(uniforms.responseProgress, state.responseProgress || 0);
     gl.uniform1f(uniforms.holdLight, state.holdLight ?? 0);
-    gl.uniform3f(
+    gl.uniform4f(
       uniforms.thoughtLight,
       state.thoughtLight?.glow ?? 0,
       state.thoughtLight?.wave ?? 0,
       state.thoughtLight?.radius ?? 0,
+      state.thoughtAwardLight ?? 0,
     );
     gl.uniform1f(uniforms.powerLight, (state.drainLight ?? 0) + (state.bootLight ?? 0));
     gl.uniform1f(uniforms.readyLight, state.readyLight ?? 0);
@@ -585,11 +590,11 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     if (visible()) resume();
     else suspend();
   });
-  const sources = ["./button-material.svg", "./button-glow.svg"] as const;
+  const sources = ["./button-material.svg", "./button-glow.svg", "./button-thought.svg"];
   for (const [index, source] of sources.entries()) {
     const image = new Image();
     image.onload = () => {
-      layers[index as 0 | 1] = image;
+      layers[index] = image;
       atlasDirty = true;
       draw();
     };

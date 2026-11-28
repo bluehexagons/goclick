@@ -403,7 +403,7 @@ test("Hold that Thought saves on a translated release after two seconds", () => 
   assert.deepEqual(earned, [0, bits.holdThatThought, 0]);
 });
 
-test("translated holds light the face, emit readiness sparks and release a text echo", () => {
+test("translated holds light the face and reserve the brightest flash and sparks for the award", () => {
   const h = harness(false);
   const layer = h.stage.children.find((child) => child.className === "button-effects");
   const saw = (event, shape) =>
@@ -413,6 +413,7 @@ test("translated holds light the face, emit readiness sparks and release a text 
   h.changeLabel("Clique !", "fr");
   h.button.fire("keydown", { key: " " });
   const glow = () => Number(h.rig.props.get("--thought-glow"));
+  const awardLight = () => Number(h.rig.props.get("--thought-award-light"));
   assert.equal(glow(), 0);
   h.frame(520);
   assert.ok(Number(h.rig.props.get("--thought-wave")) > 0.4);
@@ -422,12 +423,12 @@ test("translated holds light the face, emit readiness sparks and release a text 
   assert.ok(Number(h.rig.props.get("--thought-wave")) > 0.6);
   h.frame(1999);
   const beforeReady = glow();
-  assert.equal(saw("thoughtReady", "spark"), false);
   h.setTime(2000);
   h.runTimer(2000);
   h.frame(2000);
   assert.ok(glow() > beforeReady);
-  assert.equal(saw("thoughtReady", "spark"), true);
+  assert.equal(awardLight(), 0);
+  assert.equal(saw("thoughtAward", "spark"), false);
   assert.equal(h.clicks.length, 0);
   h.button.fire("keyup", { key: " " });
   assert.equal(saw("thought", "chip"), true);
@@ -440,8 +441,33 @@ test("translated holds light the face, emit readiness sparks and release a text 
   assert.ok(afterglow > 0);
   h.frame(2070);
   assert.ok(glow() < afterglow);
-  h.frame(2160);
+  h.frame(2200);
   assert.equal(glow(), 0);
+  assert.equal(awardLight(), 0);
+  h.setTime(2500);
+  h.controller.awardThought();
+  assert.equal(awardLight(), 1);
+  assert.equal(saw("thoughtAward", "spark"), true);
+  h.frame(2560);
+  assert.equal(awardLight(), 1);
+  h.frame(2700);
+  assert.ok(awardLight() > 0 && awardLight() < 1);
+  h.frame(3050);
+  assert.equal(awardLight(), 0);
+});
+
+test("reduced motion uses steady inlay light for the award and then clears it", () => {
+  const h = harness();
+  h.controller.awardThought();
+  assert.equal(h.rig.props.get("--thought-award-light"), "1.000");
+  assert.equal(h.hasFrame(), false);
+  assert.equal(
+    h.stage.children.find((child) => child.className === "button-effects").children.length,
+    0,
+  );
+  h.setTime(540);
+  h.runTimer(540);
+  assert.equal(h.rig.props.get("--thought-award-light"), "0.000");
 });
 
 test("independent fingers each activate once and preserve their release coordinates", () => {

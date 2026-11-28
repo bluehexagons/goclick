@@ -34,7 +34,7 @@ if test "$ready" != true; then
   "$engine" logs "$container"
   exit 1
 fi
-for asset in / /app.js /app.css /icons.svg /button-material.svg /button-glow.svg /background-grain.svg; do
+for asset in / /app.js /app.css /icons.svg /button-material.svg /button-glow.svg /button-thought.svg /background-grain.svg; do
   curl --max-time 5 --fail --silent "$base_url$asset" --output "$smoke_dir/asset"
   test -s "$smoke_dir/asset"
 done

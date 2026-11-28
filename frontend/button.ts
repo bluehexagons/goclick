@@ -12,6 +12,7 @@ import {
   projectButtonPoint,
   projectButtonPose,
   projectButtonPower,
+  thoughtAwardDuration,
   thoughtHoldDuration,
   thoughtLighting,
   thoughtReleaseDuration,
@@ -154,6 +155,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   let releaseAchievements = 0;
   let thoughtHold: { language: string; timer: number } | null = null;
   let thoughtReleasedAt: number | null = null;
+  let thoughtAwardedAt: number | null = null;
+  let thoughtAwardTimer = 0;
   let thoughtEcho: HTMLElement | null = null;
   let thoughtEchoTimer = 0;
   let pressedAt = 0,
@@ -444,13 +447,22 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
         current.thoughtLight = thoughtLighting(time - pressedAt, reducedMotion.matches);
       else if (thoughtReleasedAt !== null) {
         const remaining = clamp(1 - (time - thoughtReleasedAt) / thoughtReleaseDuration, 0, 1);
-        current.thoughtLight = { glow: 0.64 * remaining ** 2, wave: 0 };
+        current.thoughtLight = { glow: 0.42 * remaining ** 2, wave: 0 };
       }
     }
     const { glow: thoughtGlow, wave, radius = 0 } = current.thoughtLight ?? { glow: 0, wave: 0 };
-    const thoughtMix = 1 - 0.65 * current.response;
-    rig.style.setProperty("--thought-glow", (thoughtGlow * thoughtMix).toFixed(3));
-    rig.style.setProperty("--thought-wave", (wave * thoughtMix).toFixed(3));
+    const awardElapsed = thoughtAwardedAt === null ? Infinity : time - thoughtAwardedAt;
+    if (awardElapsed >= thoughtAwardDuration) thoughtAwardedAt = null;
+    const awardLight =
+      thoughtAwardedAt === null
+        ? 0
+        : reducedMotion.matches
+          ? 1
+          : clamp((thoughtAwardDuration - awardElapsed) / (thoughtAwardDuration - 75), 0, 1) ** 1.6;
+    current.thoughtAwardLight = awardLight;
+    rig.style.setProperty("--thought-glow", thoughtGlow.toFixed(3));
+    rig.style.setProperty("--thought-wave", wave.toFixed(3));
+    rig.style.setProperty("--thought-award-light", awardLight.toFixed(3));
     rig.style.setProperty("--thought-radius", `${(radius * 100).toFixed(1)}%`);
     const lettering = projectButtonLettering(current);
     rig.style.setProperty("--label-scale-x", lettering.scaleX.toFixed(3));
@@ -619,6 +631,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       (moving ||
         animatingPower ||
         thoughtReleasedAt !== null ||
+        thoughtAwardedAt !== null ||
         (thoughtHold && time - pressedAt < thoughtHoldDuration + thoughtSettleDuration) ||
         bootStartedAt !== null ||
         labelChangedAt !== null ||
@@ -687,7 +700,6 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     if (!isSurpriseLabel()) return;
     const timer = window.setTimeout(() => {
       announceThought(true);
-      if (!clickBlocked()) emitFace("thoughtReady");
       animate();
     }, thoughtHoldDuration);
     thoughtHold = { language: label.lang, timer };
@@ -707,6 +719,22 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       performance.now() - pressedAt >= thoughtHoldDuration
       ? buttonAchievementBits.holdThatThought
       : 0;
+  }
+
+  function awardThought() {
+    if (document.hidden || !stage.clientWidth || !stage.clientHeight) return;
+    thoughtAwardedAt = performance.now();
+    thoughtReleasedAt = null;
+    emitFace("thoughtAward");
+    if (!reducedMotion.matches) paint();
+    animate();
+    if (reducedMotion.matches) {
+      window.clearTimeout(thoughtAwardTimer);
+      thoughtAwardTimer = window.setTimeout(() => {
+        thoughtAwardedAt = null;
+        paint();
+      }, thoughtAwardDuration);
+    }
   }
 
   function clearThoughtEcho() {
@@ -875,6 +903,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   }
   function reset(cancelled = true) {
     if (cancelled) {
+      thoughtAwardedAt = null;
+      window.clearTimeout(thoughtAwardTimer);
       clearThoughtEcho();
       particles.clear();
     }
@@ -1441,6 +1471,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
         (plugState === "unplugged" ? buttonAchievementBits.offGrid : 0)
       );
     },
+    awardThought,
     reset,
     respond,
   });
