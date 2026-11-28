@@ -156,6 +156,10 @@ and orange during a cooldown. Etched channels and lettering use the same
 response colors. The Ping readout retains its last successful timing while the
 status dot indicates pending requests or an error. Local play labels simulated
 timings explicitly.
+Small rim sparks mark compression, and the rebound throws them farther.
+Fast saves give a short flash while slower replies build and fade more slowly.
+The boot sequence sheds sparks on its final tone, and loss of power leaves
+falling dust.
 
 Keep keyboard focus visible and dialogs usable at 320 CSS pixels wide.
 The large Click buttons use the engraved inlays for focus, with a system-color

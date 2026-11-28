@@ -18,17 +18,17 @@ const mint = ["#d5fff1", "#7ee9c0", "#43b998"] as const;
 const violet = ["#f4e4ff", "#d4a7ff", "#a88aee"] as const;
 const steel = ["#d1c5ad", "#9d9489", "#817f8b"] as const;
 const bursts = {
-  press: { count: 5, reach: 19, lifetime: 190, colors: gold, style: "spark" },
-  release: { count: 9, reach: 48, lifetime: 350, colors: gold, style: "spark", fall: 13 },
-  heldRelease: { count: 7, reach: 34, lifetime: 440, colors: gold, style: "chip", fall: 22 },
+  press: { count: 3, reach: 12, lifetime: 135, colors: gold, style: "spark" },
+  release: { count: 7, reach: 43, lifetime: 275, colors: gold, style: "spark", fall: 12 },
+  heldRelease: { count: 5, reach: 29, lifetime: 380, colors: gold, style: "chip", fall: 22 },
   rebound: { count: 10, reach: 63, lifetime: 370, colors: gold, style: "spark" },
   unpowered: { count: 5, reach: 24, lifetime: 350, colors: steel, style: "dust", fall: 17 },
-  hold: { count: 5, reach: 20, lifetime: 390, colors: mint, style: "chip" },
-  thought: { count: 5, reach: 32, lifetime: 430, colors: violet, style: "chip" },
-  thoughtReady: { count: 8, reach: 39, lifetime: 510, colors: violet, style: "chip", ring: true },
-  fast: { count: 5, reach: 32, lifetime: 260, colors: mint, style: "spark" },
-  saved: { count: 5, reach: 33, lifetime: 370, colors: ["#d3edff", "#74bfff"], style: "chip" },
-  slow: { count: 6, reach: 36, lifetime: 530, colors: violet, style: "chip", ring: true },
+  hold: { count: 3, reach: 15, lifetime: 280, colors: mint, style: "chip" },
+  thought: { count: 4, reach: 25, lifetime: 400, colors: violet, style: "chip" },
+  thoughtReady: { count: 4, reach: 22, lifetime: 260, colors: violet, style: "spark" },
+  fast: { count: 4, reach: 26, lifetime: 205, colors: mint, style: "spark" },
+  saved: { count: 4, reach: 28, lifetime: 325, colors: ["#d3edff", "#74bfff"], style: "chip" },
+  slow: { count: 5, reach: 33, lifetime: 490, colors: violet, style: "chip", ring: true },
   error: {
     count: 6,
     reach: 33,
@@ -46,10 +46,10 @@ const bursts = {
     fall: 13,
     ring: true,
   },
-  boot: { count: 11, reach: 47, lifetime: 460, colors: mint, style: "spark" },
+  boot: { count: 7, reach: 36, lifetime: 330, colors: mint, style: "spark" },
   drain: {
-    count: 7,
-    reach: 22,
+    count: 5,
+    reach: 16,
     lifetime: 480,
     colors: ["#f9bb82", "#b96d52"],
     style: "dust",
@@ -71,8 +71,7 @@ interface Point {
 }
 
 interface Source extends Point {
-  radiusX?: number;
-  radiusY?: number;
+  rim?: (x: number, y: number) => Point;
   direction?: number;
 }
 
@@ -117,7 +116,7 @@ export function createButtonParticles(stage: HTMLElement) {
     animation.finished.then(finish, finish);
   }
 
-  function emit(event: ParticleEvent, { x, y, radiusX = 0, radiusY = 0, direction }: Source) {
+  function emit(event: ParticleEvent, { x, y, rim, direction }: Source) {
     if (motionPreference.matches || document.hidden || !stage.clientWidth || !stage.clientHeight)
       return;
     const { count, reach, lifetime, colors, style, ring, fall = 0 }: Burst = bursts[event];
@@ -155,10 +154,10 @@ export function createButtonParticles(stage: HTMLElement) {
       const turn = shape === "chip" ? (Math.random() - 0.5) * 150 : 0;
       const size = shape === "spark" ? 2.6 + Math.random() : 2.4 + Math.random() * 2;
       // Follow the rounded rectangle of the button's rim.
-      const from = {
-        x: x + Math.sign(dx) * Math.cbrt(Math.abs(dx)) * radiusX,
-        y: y + Math.sign(dy) * Math.cbrt(Math.abs(dy)) * radiusY,
-      };
+      const from = rim?.(Math.cbrt(dx), Math.cbrt(dy)) ?? { x, y };
+      const dust = shape === "dust";
+      const spark = shape === "spark";
+      const drift = spark ? 0.78 : dust ? 0.32 : 0.58;
       spawn(
         event,
         shape,
@@ -167,18 +166,18 @@ export function createButtonParticles(stage: HTMLElement) {
         size,
         [
           {
-            opacity: shape === "dust" ? 0.62 : 0.95,
+            opacity: dust ? 0.24 : 0.95,
             transform: `rotate(${rotation}deg)`,
-            easing: "cubic-bezier(.18,.63,.46,1)",
+            easing: spark ? "cubic-bezier(.16,.65,.36,1)" : "ease-out",
           },
           {
-            offset: 0.45,
-            opacity: 0.62,
-            transform: `translate(${travelX * 0.68}px, ${travelY * 0.68 + fall * 0.2}px) rotate(${rotation + turn * 0.5}deg) scale(.8)`,
+            offset: spark ? 0.34 : 0.45,
+            opacity: spark ? 0.55 : 0.64,
+            transform: `translate(${travelX * drift}px, ${travelY * drift + fall * 0.2}px) rotate(${rotation + turn * 0.5}deg) scale(${dust ? 1.12 : 0.8})`,
           },
           {
             opacity: 0,
-            transform: `translate(${travelX}px, ${travelY + fall}px) rotate(${rotation + turn}deg) scale(${shape === "dust" ? 1.35 : 0.32})`,
+            transform: `translate(${travelX}px, ${travelY + fall}px) rotate(${rotation + turn}deg) scale(${dust ? 1.35 : 0.32})`,
           },
         ],
         lifetime * (0.82 + Math.random() * 0.32),

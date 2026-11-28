@@ -403,7 +403,7 @@ test("Hold that Thought saves on a translated release after two seconds", () => 
   assert.deepEqual(earned, [0, bits.holdThatThought, 0]);
 });
 
-test("translated holds emit a readiness ring and release particles with the text echo", () => {
+test("translated holds light the face, emit readiness sparks and release a text echo", () => {
   const h = harness(false);
   const layer = h.stage.children.find((child) => child.className === "button-effects");
   const saw = (event, shape) =>
@@ -422,12 +422,12 @@ test("translated holds emit a readiness ring and release particles with the text
   assert.ok(Number(h.rig.props.get("--thought-wave")) > 0.6);
   h.frame(1999);
   const beforeReady = glow();
-  assert.equal(saw("thoughtReady", "ring"), false);
+  assert.equal(saw("thoughtReady", "spark"), false);
   h.setTime(2000);
   h.runTimer(2000);
   h.frame(2000);
   assert.ok(glow() > beforeReady);
-  assert.equal(saw("thoughtReady", "ring"), true);
+  assert.equal(saw("thoughtReady", "spark"), true);
   assert.equal(h.clicks.length, 0);
   h.button.fire("keyup", { key: " " });
   assert.equal(saw("thought", "chip"), true);
@@ -715,6 +715,26 @@ test("response glows finish without releasing another held pointer", () => {
   assert.equal(h.clicks.length, 0);
 });
 
+test("fast saves decay immediately while slow saves build before fading", () => {
+  const fast = harness(false);
+  const slow = harness(false);
+  const glow = (h) => Number(h.rig.props.get("--glow-intensity"));
+  fast.controller.respond("fast", { milliseconds: 30 });
+  slow.controller.respond("slow", { milliseconds: 900 });
+  const initialFast = glow(fast);
+  const initialSlow = glow(slow);
+  fast.frame(85);
+  slow.frame(85);
+  assert.ok(glow(fast) < initialFast);
+  assert.ok(glow(slow) > initialSlow);
+  fast.frame(200);
+  slow.frame(200);
+  assert.equal(glow(fast), 0);
+  assert.ok(glow(slow) > 0);
+  slow.frame(700);
+  assert.equal(glow(slow), 0);
+});
+
 test("impact and reply particles keep separate colors and stay within the layer budget", () => {
   const h = harness(false);
   const layer = h.stage.children.find((child) => child.className === "button-effects");
@@ -751,6 +771,8 @@ test("cooldown uses only warning particles even when the button is unpowered", (
   h.button.setAttribute("aria-disabled", "true");
   h.pointer("pointerdown", 1);
   assert.equal(h.stage.classes.has("is-pressed"), true);
+  h.frame(30);
+  assert.equal(h.rig.props.get("--glow-intensity"), "0.380");
   h.setTime(2000);
   h.runTimer(2000);
   h.pointer("pointerup", 1);
@@ -1214,6 +1236,7 @@ test("graphics retry when a view opens or the tab returns to the foreground", ()
 
 test("the game button boots once on first appearance and again when RESET restores power", () => {
   const h = harness(false, true);
+  const layer = h.stage.children.find((child) => child.className === "button-effects");
   const frame = (time) => {
     h.setTime(time);
     h.frame(time);
@@ -1231,7 +1254,9 @@ test("the game button boots once on first appearance and again when RESET restor
   );
   const first = frame(28);
   const second = frame(98);
+  assert.equal(layer.childElementCount, 0);
   const third = frame(173);
+  assert.ok(layer.children.some((particle) => particle.dataset.event === "boot"));
   assert.ok(first > 0 && second > first && third > second);
   assert.ok(Number(h.rig.props.get("--label-light")) > 0);
   assert.equal(frame(350), 0);

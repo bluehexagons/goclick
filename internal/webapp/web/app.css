@@ -1008,11 +1008,11 @@ select:focus,
   max-inline-size: min(calc(100vw - 16px), 25rem);
   padding: 4px 10px;
   translate: -50% -100%;
-  border: 1px solid #b591e9;
-  border-radius: 8px;
-  background: #282038;
-  color: #f1e6ff;
-  box-shadow: 0 3px 12px #12091c9c;
+  color: #fbecff;
+  text-shadow:
+    0 1px 2px #150c23,
+    0 2px 5px #150c23,
+    0 0 10px #aa83d9b0;
   font-size: clamp(16px, 3.8vw, 24px);
   font-weight: 700;
   overflow-wrap: anywhere;
@@ -1026,7 +1026,7 @@ select:focus,
   }
   100% {
     opacity: 0;
-    transform: translateY(-24px);
+    transform: translateY(-24px) scale(0.97);
   }
 }
 :root[data-reduced-motion="true"] .thought-echo {

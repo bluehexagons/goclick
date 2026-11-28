@@ -34,6 +34,20 @@ export function projectButtonPose(state: ButtonState, buttonWidth: number) {
   };
 }
 
+export function projectButtonPoint(
+  pose: ReturnType<typeof projectButtonPose>,
+  x: number,
+  y: number,
+  z: number,
+) {
+  const { cx, sx, cy, sy, lift } = pose;
+  const factor = 850 / (850 - (-cx * sy * x + sx * y + cx * cy * z + lift));
+  return {
+    x: (cy * x + sy * z + pose.x) * factor,
+    y: (sx * sy * x + cx * y - sx * cy * z + pose.y) * factor,
+  };
+}
+
 export const holdDuration = 10_000;
 export const holdBeat = 2_000;
 
@@ -312,9 +326,7 @@ export function projectButtonScene(
   for (const x of [-130 * scale, 130 * scale]) {
     for (const y of [-72 * scale, 72 * scale]) {
       for (const z of [-16 - recession, 18 - recession]) {
-        const factor = 850 / (850 - (-cx * sy * x + sx * y + cx * cy * z + lift));
-        const px = (cy * x + sy * z + pose.x) * factor;
-        const py = (sx * sy * x + cx * y - sx * cy * z + pose.y) * factor;
+        const { x: px, y: py } = projectButtonPoint(pose, x, y, z);
         left = Math.min(left, px);
         right = Math.max(right, px);
         top = Math.min(top, py);

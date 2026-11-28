@@ -9,6 +9,7 @@ import {
   powerDrainDuration,
   powerDrainLighting,
   projectButtonLettering,
+  projectButtonPoint,
   projectButtonPose,
   projectButtonPower,
   thoughtHoldDuration,
@@ -23,7 +24,7 @@ import { createButtonParticles } from "./button-particles.js";
 import type { ParticleEvent } from "./button-particles.js";
 import { required } from "./dom.js";
 import { clickSound } from "./sound.js";
-import { powerBootDuration, powerBootLighting } from "./power-sequence.js";
+import { powerBootDuration, powerBootLighting, powerBootSteps } from "./power-sequence.js";
 import { currentLanguage, message } from "./i18n.js";
 import { buttonAchievementBits } from "./types.js";
 import type {
@@ -50,6 +51,14 @@ const PLUG_BOOT_DELAY_MS = 145;
 const RESET_BOOT_DELAY_MS = 46;
 const CORD_MODE_MS = 260;
 const THOUGHT_ECHO_MS = 550;
+const BOOT_PARTICLE_MS = powerBootSteps.at(-1)!.at;
+const responseTiming = {
+  fast: { duration: 185, attack: 0, strength: 0.8 },
+  saved: { duration: 295, attack: 30, strength: 0.88 },
+  slow: { duration: 480, attack: 85, strength: 0.94 },
+  error: { duration: 420, attack: 0, strength: 1 },
+  limited: { duration: 250, attack: 0, strength: 0.85 },
+};
 const tactileButtons = new Map<HTMLButtonElement, ButtonController>();
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile-button]")) {
   const maybeStage = button.closest<HTMLElement>(".button-stage");
@@ -156,8 +165,11 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     holdTimer = 0,
     beatTimer = 0,
     phase: "idle" | "pressed" | "held" = "idle";
-  let responseStarted: number | null = null;
-  let responseDuration = 500;
+  let responsePulse:
+    | ((typeof responseTiming)[keyof typeof responseTiming] & {
+        startedAt: number;
+      })
+    | null = null;
   const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
   // Cooldown keeps the control physically enabled for tactile feedback.
@@ -165,12 +177,12 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
 
   function emitFace(event: ParticleEvent, direction?: number) {
     if (reducedMotion.matches) return;
-    const scale = 1 + current.pop;
+    const pose = projectButtonPose(current, button.offsetWidth);
     particles.emit(event, {
       x: current.x,
       y: current.y,
-      radiusX: button.offsetWidth * scale * 0.5,
-      radiusY: button.offsetHeight * scale * 0.49,
+      rim: (x, y) =>
+        projectButtonPoint(pose, x * 127 * pose.scale, y * 70 * pose.scale, 18 - pose.recession),
       direction,
     });
   }
@@ -516,7 +528,11 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   function tick(time: number) {
     const dt = lastFrame ? clamp((time - lastFrame) / (1000 / 60), 0.25, 2) : 1;
     lastFrame = time;
-    if (bootStartedAt !== null && time >= bootStartedAt && !bootParticlesPlayed) {
+    if (
+      bootStartedAt !== null &&
+      time - bootStartedAt >= BOOT_PARTICLE_MS &&
+      !bootParticlesPlayed
+    ) {
       bootParticlesPlayed = true;
       if (time - bootStartedAt < powerBootDuration) emitFace("boot");
     }
@@ -532,12 +548,15 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       current.press = 1 - (1 - pressFrom) * (1 - progress) ** 2;
       if (progress < 1) moving = true;
       if (current.powered !== false) {
+        const blocked = clickBlocked();
         current.labelPhase = elapsed / 1000;
-        if (gameButton) current.holdLight = holdLighting(elapsed);
+        if (gameButton) current.holdLight = blocked ? 0 : holdLighting(elapsed);
         // Sweep the highlight to its peak as the face sinks, then let it fade.
-        const rise = clamp(elapsed / PRESS_FLASH_PEAK_MS, 0, 1);
-        const fall = clamp((elapsed - PRESS_FLASH_PEAK_MS) / 100, 0, 1);
-        current.flash = Math.max(current.flash, (0.45 + 0.5 * rise) * (1 - fall) ** 2);
+        if (!blocked) {
+          const rise = clamp(elapsed / PRESS_FLASH_PEAK_MS, 0, 1);
+          const fall = clamp((elapsed - PRESS_FLASH_PEAK_MS) / 100, 0, 1);
+          current.flash = Math.max(current.flash, (0.45 + 0.5 * rise) * (1 - fall) ** 2);
+        }
         moving = true;
       }
     }
@@ -578,11 +597,15 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     }
     if (current.flash > 0.005) moving = true;
     else current.flash = 0;
-    if (responseStarted !== null) {
-      current.responseProgress = clamp((time - responseStarted) / responseDuration, 0, 1);
-      current.response = Math.pow(1 - current.responseProgress, 0.65);
+    if (responsePulse) {
+      const { startedAt, attack, duration, strength } = responsePulse;
+      const elapsed = Math.max(0, time - startedAt);
+      current.responseProgress = clamp(elapsed / duration, 0, 1);
+      const rise = attack ? 0.45 + 0.55 * clamp(elapsed / attack, 0, 1) : 1;
+      const tail = clamp((elapsed - attack) / (duration - attack), 0, 1);
+      current.response = strength * rise * (1 - tail) ** 1.4;
       if (current.responseProgress < 1) moving = true;
-      else responseStarted = null;
+      else responsePulse = null;
     }
     const animatingPower =
       plugProgress(time) < 1 ||
@@ -876,7 +899,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     animate();
   }
   function clearResponse() {
-    responseStarted = null;
+    responsePulse = null;
     current.response = 0;
     current.responseProgress = 0;
     current.responseColor = [1, 0.78, 0.32];
@@ -911,11 +934,22 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
                 ? [0.38, 0.8, 0.65]
                 : [0.35, 0.67, 0.94];
     stage.dataset.response = state;
-    responseDuration = clamp(300 + milliseconds * 0.4, 320, 800);
+    const timing = state === "pending" ? null : responseTiming[state];
+    responsePulse =
+      timing && !reducedMotion.matches
+        ? {
+            ...timing,
+            duration: timing.duration + (state === "slow" ? clamp(milliseconds * 0.12, 0, 140) : 0),
+            startedAt: performance.now(),
+          }
+        : null;
     current.responseProgress = reducedMotion.matches ? 0.5 : 0;
     // With reduced motion, keep a quiet static tint until the next interaction.
-    current.response = state === "pending" ? 0.18 : reducedMotion.matches ? 0.22 : 1;
-    responseStarted = state === "pending" || reducedMotion.matches ? null : performance.now();
+    current.response = responsePulse
+      ? responsePulse.strength * (responsePulse.attack ? 0.45 : 1)
+      : state === "pending"
+        ? 0.18
+        : 0.22;
     paint();
     animate();
   }

@@ -1014,6 +1014,14 @@
       rotation: [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy]
     };
   }
+  function projectButtonPoint(pose, x, y, z) {
+    const { cx, sx, cy, sy, lift } = pose;
+    const factor = 850 / (850 - (-cx * sy * x + sx * y + cx * cy * z + lift));
+    return {
+      x: (cy * x + sy * z + pose.x) * factor,
+      y: (sx * sy * x + cx * y - sx * cy * z + pose.y) * factor
+    };
+  }
   var holdDuration = 1e4;
   var holdBeat = 2e3;
   function holdLighting(elapsed) {
@@ -1228,9 +1236,7 @@
     for (const x of [-130 * scale, 130 * scale]) {
       for (const y of [-72 * scale, 72 * scale]) {
         for (const z of [-16 - recession, 18 - recession]) {
-          const factor = 850 / (850 - (-cx * sy * x + sx * y + cx * cy * z + lift));
-          const px = (cy * x + sy * z + pose.x) * factor;
-          const py = (sx * sy * x + cx * y - sx * cy * z + pose.y) * factor;
+          const { x: px, y: py } = projectButtonPoint(pose, x, y, z);
           left = Math.min(left, px);
           right = Math.max(right, px);
           top = Math.min(top, py);
@@ -1848,17 +1854,17 @@
   var violet = ["#f4e4ff", "#d4a7ff", "#a88aee"];
   var steel = ["#d1c5ad", "#9d9489", "#817f8b"];
   var bursts = {
-    press: { count: 5, reach: 19, lifetime: 190, colors: gold, style: "spark" },
-    release: { count: 9, reach: 48, lifetime: 350, colors: gold, style: "spark", fall: 13 },
-    heldRelease: { count: 7, reach: 34, lifetime: 440, colors: gold, style: "chip", fall: 22 },
+    press: { count: 3, reach: 12, lifetime: 135, colors: gold, style: "spark" },
+    release: { count: 7, reach: 43, lifetime: 275, colors: gold, style: "spark", fall: 12 },
+    heldRelease: { count: 5, reach: 29, lifetime: 380, colors: gold, style: "chip", fall: 22 },
     rebound: { count: 10, reach: 63, lifetime: 370, colors: gold, style: "spark" },
     unpowered: { count: 5, reach: 24, lifetime: 350, colors: steel, style: "dust", fall: 17 },
-    hold: { count: 5, reach: 20, lifetime: 390, colors: mint, style: "chip" },
-    thought: { count: 5, reach: 32, lifetime: 430, colors: violet, style: "chip" },
-    thoughtReady: { count: 8, reach: 39, lifetime: 510, colors: violet, style: "chip", ring: true },
-    fast: { count: 5, reach: 32, lifetime: 260, colors: mint, style: "spark" },
-    saved: { count: 5, reach: 33, lifetime: 370, colors: ["#d3edff", "#74bfff"], style: "chip" },
-    slow: { count: 6, reach: 36, lifetime: 530, colors: violet, style: "chip", ring: true },
+    hold: { count: 3, reach: 15, lifetime: 280, colors: mint, style: "chip" },
+    thought: { count: 4, reach: 25, lifetime: 400, colors: violet, style: "chip" },
+    thoughtReady: { count: 4, reach: 22, lifetime: 260, colors: violet, style: "spark" },
+    fast: { count: 4, reach: 26, lifetime: 205, colors: mint, style: "spark" },
+    saved: { count: 4, reach: 28, lifetime: 325, colors: ["#d3edff", "#74bfff"], style: "chip" },
+    slow: { count: 5, reach: 33, lifetime: 490, colors: violet, style: "chip", ring: true },
     error: {
       count: 6,
       reach: 33,
@@ -1876,10 +1882,10 @@
       fall: 13,
       ring: true
     },
-    boot: { count: 11, reach: 47, lifetime: 460, colors: mint, style: "spark" },
+    boot: { count: 7, reach: 36, lifetime: 330, colors: mint, style: "spark" },
     drain: {
-      count: 7,
-      reach: 22,
+      count: 5,
+      reach: 16,
       lifetime: 480,
       colors: ["#f9bb82", "#b96d52"],
       style: "dust",
@@ -1921,7 +1927,7 @@
       const finish = () => remove(node);
       animation.finished.then(finish, finish);
     }
-    function emit(event, { x, y, radiusX = 0, radiusY = 0, direction }) {
+    function emit(event, { x, y, rim, direction }) {
       if (motionPreference.matches || document.hidden || !stage.clientWidth || !stage.clientHeight)
         return;
       const { count, reach, lifetime, colors, style, ring: ring2, fall = 0 } = bursts[event];
@@ -1958,10 +1964,10 @@
         const shape = style === "spark" && i % 3 === 0 ? "chip" : style;
         const turn = shape === "chip" ? (Math.random() - 0.5) * 150 : 0;
         const size = shape === "spark" ? 2.6 + Math.random() : 2.4 + Math.random() * 2;
-        const from = {
-          x: x + Math.sign(dx) * Math.cbrt(Math.abs(dx)) * radiusX,
-          y: y + Math.sign(dy) * Math.cbrt(Math.abs(dy)) * radiusY
-        };
+        const from = rim?.(Math.cbrt(dx), Math.cbrt(dy)) ?? { x, y };
+        const dust = shape === "dust";
+        const spark = shape === "spark";
+        const drift = spark ? 0.78 : dust ? 0.32 : 0.58;
         spawn(
           event,
           shape,
@@ -1970,18 +1976,18 @@
           size,
           [
             {
-              opacity: shape === "dust" ? 0.62 : 0.95,
+              opacity: dust ? 0.24 : 0.95,
               transform: `rotate(${rotation}deg)`,
-              easing: "cubic-bezier(.18,.63,.46,1)"
+              easing: spark ? "cubic-bezier(.16,.65,.36,1)" : "ease-out"
             },
             {
-              offset: 0.45,
-              opacity: 0.62,
-              transform: `translate(${travelX * 0.68}px, ${travelY * 0.68 + fall * 0.2}px) rotate(${rotation + turn * 0.5}deg) scale(.8)`
+              offset: spark ? 0.34 : 0.45,
+              opacity: spark ? 0.55 : 0.64,
+              transform: `translate(${travelX * drift}px, ${travelY * drift + fall * 0.2}px) rotate(${rotation + turn * 0.5}deg) scale(${dust ? 1.12 : 0.8})`
             },
             {
               opacity: 0,
-              transform: `translate(${travelX}px, ${travelY + fall}px) rotate(${rotation + turn}deg) scale(${shape === "dust" ? 1.35 : 0.32})`
+              transform: `translate(${travelX}px, ${travelY + fall}px) rotate(${rotation + turn}deg) scale(${dust ? 1.35 : 0.32})`
             }
           ],
           lifetime * (0.82 + Math.random() * 0.32)
@@ -4930,16 +4936,23 @@
   var RESET_BOOT_DELAY_MS = 46;
   var CORD_MODE_MS = 260;
   var THOUGHT_ECHO_MS = 550;
+  var BOOT_PARTICLE_MS = powerBootSteps.at(-1).at;
+  var responseTiming = {
+    fast: { duration: 185, attack: 0, strength: 0.8 },
+    saved: { duration: 295, attack: 30, strength: 0.88 },
+    slow: { duration: 480, attack: 85, strength: 0.94 },
+    error: { duration: 420, attack: 0, strength: 1 },
+    limited: { duration: 250, attack: 0, strength: 0.85 }
+  };
   var tactileButtons = /* @__PURE__ */ new Map();
   for (const button of document.querySelectorAll("[data-tactile-button]")) {
     let emitFace2 = function(event, direction) {
       if (reducedMotion.matches) return;
-      const scale = 1 + current.pop;
+      const pose = projectButtonPose(current, button.offsetWidth);
       particles.emit(event, {
         x: current.x,
         y: current.y,
-        radiusX: button.offsetWidth * scale * 0.5,
-        radiusY: button.offsetHeight * scale * 0.49,
+        rim: (x, y) => projectButtonPoint(pose, x * 127 * pose.scale, y * 70 * pose.scale, 18 - pose.recession),
         direction
       });
     }, readyTarget2 = function() {
@@ -5212,7 +5225,7 @@
     }, tick2 = function(time) {
       const dt = lastFrame ? clamp((time - lastFrame) / (1e3 / 60), 0.25, 2) : 1;
       lastFrame = time;
-      if (bootStartedAt !== null && time >= bootStartedAt && !bootParticlesPlayed) {
+      if (bootStartedAt !== null && time - bootStartedAt >= BOOT_PARTICLE_MS && !bootParticlesPlayed) {
         bootParticlesPlayed = true;
         if (time - bootStartedAt < powerBootDuration) emitFace2("boot");
       }
@@ -5228,11 +5241,14 @@
         current.press = 1 - (1 - pressFrom) * (1 - progress) ** 2;
         if (progress < 1) moving = true;
         if (current.powered !== false) {
+          const blocked = clickBlocked();
           current.labelPhase = elapsed / 1e3;
-          if (gameButton) current.holdLight = holdLighting(elapsed);
-          const rise = clamp(elapsed / PRESS_FLASH_PEAK_MS, 0, 1);
-          const fall = clamp((elapsed - PRESS_FLASH_PEAK_MS) / 100, 0, 1);
-          current.flash = Math.max(current.flash, (0.45 + 0.5 * rise) * (1 - fall) ** 2);
+          if (gameButton) current.holdLight = blocked ? 0 : holdLighting(elapsed);
+          if (!blocked) {
+            const rise = clamp(elapsed / PRESS_FLASH_PEAK_MS, 0, 1);
+            const fall = clamp((elapsed - PRESS_FLASH_PEAK_MS) / 100, 0, 1);
+            current.flash = Math.max(current.flash, (0.45 + 0.5 * rise) * (1 - fall) ** 2);
+          }
           moving = true;
         }
       }
@@ -5267,11 +5283,15 @@
       }
       if (current.flash > 5e-3) moving = true;
       else current.flash = 0;
-      if (responseStarted !== null) {
-        current.responseProgress = clamp((time - responseStarted) / responseDuration, 0, 1);
-        current.response = Math.pow(1 - current.responseProgress, 0.65);
+      if (responsePulse) {
+        const { startedAt, attack, duration, strength } = responsePulse;
+        const elapsed = Math.max(0, time - startedAt);
+        current.responseProgress = clamp(elapsed / duration, 0, 1);
+        const rise = attack ? 0.45 + 0.55 * clamp(elapsed / attack, 0, 1) : 1;
+        const tail = clamp((elapsed - attack) / (duration - attack), 0, 1);
+        current.response = strength * rise * (1 - tail) ** 1.4;
         if (current.responseProgress < 1) moving = true;
-        else responseStarted = null;
+        else responsePulse = null;
       }
       const animatingPower = plugProgress2(time) < 1 || drainStartedAt !== null && time - drainStartedAt < powerDrainDuration;
       const swinging = plugState === "unplugged" && !reducedMotion.matches && plugSwing.step(current.x, button.offsetWidth, dt);
@@ -5490,7 +5510,7 @@
       target.rx = target.ry = 0;
       animate2();
     }, clearResponse2 = function() {
-      responseStarted = null;
+      responsePulse = null;
       current.response = 0;
       current.responseProgress = 0;
       current.responseColor = [1, 0.78, 0.32];
@@ -5508,10 +5528,14 @@
       if (!powered2 || !affectFace) return;
       current.responseColor = state === "error" ? [1, 0.49, 0.47] : state === "slow" ? [0.64, 0.54, 1] : state === "limited" ? [1, 0.58, 0.26] : state === "pending" ? [1, 0.78, 0.32] : state === "fast" ? [0.38, 0.8, 0.65] : [0.35, 0.67, 0.94];
       stage.dataset.response = state;
-      responseDuration = clamp(300 + milliseconds * 0.4, 320, 800);
+      const timing = state === "pending" ? null : responseTiming[state];
+      responsePulse = timing && !reducedMotion.matches ? {
+        ...timing,
+        duration: timing.duration + (state === "slow" ? clamp(milliseconds * 0.12, 0, 140) : 0),
+        startedAt: performance.now()
+      } : null;
       current.responseProgress = reducedMotion.matches ? 0.5 : 0;
-      current.response = state === "pending" ? 0.18 : reducedMotion.matches ? 0.22 : 1;
-      responseStarted = state === "pending" || reducedMotion.matches ? null : performance.now();
+      current.response = responsePulse ? responsePulse.strength * (responsePulse.attack ? 0.45 : 1) : state === "pending" ? 0.18 : 0.22;
       paint2();
       animate2();
     }, aimPointers2 = function(trackPull = false) {
@@ -5752,8 +5776,7 @@
     let thoughtEcho = null;
     let thoughtEchoTimer = 0;
     let pressedAt = 0, pressFrom = 0, releasedAt = null, releaseDepth = 0, releaseCopper = 0, releaseDuration = TAP_RELEASE_MS, holdTimer = 0, beatTimer = 0, phase = "idle";
-    let responseStarted = null;
-    let responseDuration = 500;
+    let responsePulse = null;
     const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
     const clickBlocked = () => button.getAttribute("aria-disabled") === "true";
     if (outletControl) {
