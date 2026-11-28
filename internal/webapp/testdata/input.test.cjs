@@ -359,17 +359,18 @@ test("Hold that Thought saves on a translated release after two seconds", () => 
   const { buttonAchievementBits: bits } = frontend().load("types");
   const earned = [];
   h.button.addEventListener("click", () => earned.push(h.controller.clickAchievements));
-  const meter = () => h.button.children.find((child) => child.className === "thought-hold");
+  const glow = () => Number(h.rig.props.get("--thought-glow"));
   const echo = () => h.stage.children.find((child) => child.className === "thought-echo");
   const prompt = "Surprise translation. Hold the button for two seconds.";
 
   h.changeLabel("Clique !", "fr");
   assert.equal(h.thoughtStatus.textContent, prompt);
   h.pointer("pointerdown", 1);
-  assert.equal(meter().props.get("--thought-duration"), "2000ms");
+  assert.ok(glow() > 0);
+  assert.equal(Number(h.rig.props.get("--thought-wave")), 0);
   h.setTime(1999);
   h.pointer("pointerup", 1);
-  assert.equal(meter(), undefined);
+  assert.equal(glow(), 0);
   assert.deepEqual(earned, [0]);
   assert.equal(echo().textContent, "Clique !");
   assert.equal(echo().lang, "fr");
@@ -377,19 +378,20 @@ test("Hold that Thought saves on a translated release after two seconds", () => 
   assert.equal(echo(), undefined);
 
   h.button.fire("keydown", { key: " " });
+  const chargingGlow = glow();
   h.setTime(3999);
   h.runTimer(2000);
-  assert.equal(meter().dataset.ready, "true");
+  assert.ok(glow() > chargingGlow);
   assert.equal(h.thoughtStatus.textContent, "Release the button now.");
   assert.deepEqual(earned, [0]);
   h.button.fire("keyup", { key: " " });
   assert.deepEqual(earned, [0, bits.holdThatThought]);
-  assert.equal(meter(), undefined);
+  assert.equal(glow(), 0);
 
   h.pointer("pointerdown", 1);
   h.setTime(6000);
   h.pointer("pointercancel", 1);
-  assert.equal(meter(), undefined);
+  assert.equal(glow(), 0);
   assert.deepEqual(earned, [0, bits.holdThatThought]);
 
   h.pointer("pointerdown", 1);
@@ -397,7 +399,7 @@ test("Hold that Thought saves on a translated release after two seconds", () => 
   assert.equal(h.thoughtStatus.textContent, "");
   h.setTime(8001);
   h.pointer("pointerup", 1);
-  assert.equal(meter(), undefined);
+  assert.equal(glow(), 0);
   assert.deepEqual(earned, [0, bits.holdThatThought, 0]);
 });
 
@@ -410,9 +412,21 @@ test("translated holds emit a readiness ring and release particles with the text
     );
   h.changeLabel("Clique !", "fr");
   h.button.fire("keydown", { key: " " });
+  const glow = () => Number(h.rig.props.get("--thought-glow"));
+  assert.equal(glow(), 0);
+  h.frame(520);
+  assert.ok(Number(h.rig.props.get("--thought-wave")) > 0.4);
+  h.frame(1000);
+  assert.equal(Number(h.rig.props.get("--thought-wave")), 0);
+  h.frame(1500);
+  assert.ok(Number(h.rig.props.get("--thought-wave")) > 0.6);
+  h.frame(1999);
+  const beforeReady = glow();
   assert.equal(saw("thoughtReady", "ring"), false);
   h.setTime(2000);
   h.runTimer(2000);
+  h.frame(2000);
+  assert.ok(glow() > beforeReady);
   assert.equal(saw("thoughtReady", "ring"), true);
   assert.equal(h.clicks.length, 0);
   h.button.fire("keyup", { key: " " });
@@ -422,6 +436,12 @@ test("translated holds emit a readiness ring and release particles with the text
     true,
   );
   assert.equal(h.clicks.length, 1);
+  const afterglow = glow();
+  assert.ok(afterglow > 0);
+  h.frame(2070);
+  assert.ok(glow() < afterglow);
+  h.frame(2160);
+  assert.equal(glow(), 0);
 });
 
 test("independent fingers each activate once and preserve their release coordinates", () => {

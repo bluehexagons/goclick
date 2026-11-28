@@ -947,6 +947,13 @@ select:focus,
   --channel-shade: calc(17% * var(--resting-shade));
   --channel-glow: clamp(0%, calc(var(--glow-intensity, 0) * 180%), 100%);
   background:
+    radial-gradient(
+      ellipse closest-side at center,
+      transparent max(0%, calc(var(--thought-radius, 0%) - var(--thought-wave-width, 21%))),
+      rgb(247 230 255 / var(--thought-wave, 0)) var(--thought-radius, 0%),
+      transparent calc(var(--thought-radius, 0%) + var(--thought-wave-width, 21%))
+    ),
+    linear-gradient(rgb(219 148 255 / var(--thought-glow, 0)) 0 0),
     linear-gradient(
       color-mix(
           in srgb,
@@ -994,39 +1001,6 @@ select:focus,
 .button-stage.is-rendered .button-label {
   opacity: 0;
 }
-/* Render above both the metal canvas and the fallback face. */
-.thought-hold {
-  position: absolute;
-  z-index: 2;
-  inset-inline: 30%;
-  inset-block-end: 16%;
-  overflow: hidden;
-  height: clamp(4px, 1.2vw, 7px);
-  border: 1px solid #f0dfffbb;
-  border-radius: 99px;
-  background: #2e2142;
-  pointer-events: none;
-}
-.thought-hold::before {
-  content: "";
-  display: block;
-  width: 0;
-  height: 100%;
-  background: #d9bcff;
-  animation: thought-fill var(--thought-duration) linear forwards;
-}
-.thought-hold[data-ready="true"]::before {
-  width: 100%;
-  background: #f1e6ff;
-}
-@keyframes thought-fill {
-  from {
-    width: 0;
-  }
-  to {
-    width: 100%;
-  }
-}
 .thought-echo {
   position: absolute;
   z-index: 3;
@@ -1055,7 +1029,6 @@ select:focus,
     transform: translateY(-24px);
   }
 }
-:root[data-reduced-motion="true"] .thought-hold::before,
 :root[data-reduced-motion="true"] .thought-echo {
   animation: none;
 }
@@ -1063,14 +1036,8 @@ select:focus,
   outline: none;
 }
 @media (forced-colors: active) {
-  .thought-hold {
+  .button-stage:not(.is-rendered) .click-button::after {
     forced-color-adjust: none;
-    border-color: CanvasText;
-    background: Canvas;
-  }
-  .thought-hold::before,
-  .thought-hold[data-ready="true"]::before {
-    background: Highlight;
   }
   .click-button:is(
     :root:not([data-focus-input="pointer"]) :focus-visible,

@@ -85,6 +85,7 @@ export interface ButtonState {
   reducedMotion?: boolean;
   powered?: boolean;
   holdLight?: number;
+  thoughtLight?: { glow: number; wave: number; radius?: number };
   drainLight?: number;
   bootLight?: number;
   readyLight?: number;

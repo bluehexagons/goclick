@@ -1021,6 +1021,25 @@
     const beat = 0.5 + 0.5 * Math.cos(2 * Math.PI * elapsed / holdBeat);
     return charge * (0.085 + 0.018 * beat);
   }
+  var thoughtHoldDuration = 2e3;
+  var thoughtSettleDuration = 240;
+  var thoughtReleaseDuration = 155;
+  var thoughtWaveWidth = 0.21;
+  function thoughtLighting(elapsed, reducedMotion) {
+    if (reducedMotion) return { glow: elapsed < thoughtHoldDuration ? 0.27 : 0.76, wave: 0 };
+    if (elapsed >= thoughtHoldDuration) {
+      const settle = Math.max(0, 1 - (elapsed - thoughtHoldDuration) / thoughtSettleDuration);
+      return { glow: 0.78 + 0.2 * settle ** 2, wave: 0 };
+    }
+    const swell = (start, duration) => Math.min(1, Math.max(0, (elapsed - start) / duration));
+    const second = elapsed >= 1e3;
+    const beat = second ? swell(1e3, thoughtHoldDuration - 1e3) : swell(120, 770);
+    return {
+      glow: 0.32 * swell(110, 680) + 0.22 * swell(1e3, thoughtHoldDuration - 1e3),
+      wave: (second ? 0.63 : 0.43) * Math.sin(Math.PI * beat),
+      radius: 0.31 + 0.94 * beat
+    };
+  }
   var outletSockets = { top: -29, bottom: 29 };
   var plugTransitionDuration = { loose: 280, unplugged: 680 };
   var powerDrainDuration = 920;
@@ -1326,6 +1345,7 @@
     uniform float response;
     uniform float responseProgress;
     uniform float holdLight;
+    uniform vec3 thoughtLight;
     uniform float powerLight;
     uniform float readyLight;
     uniform vec3 responseColor;
@@ -1378,6 +1398,11 @@
       float lit = clamp(luminous * energy * 1.8, 0., 1.) * frontFace;
       gold = mix(gold, lightColor * 1.3, lit);
       gold += lightColor * luminous * energy * .2 * frontFace;
+      float distanceToWave = abs(length((texCoord - .5) * 2.) - thoughtLight.z);
+      float thoughtWave = thoughtLight.y * max(0., 1. - distanceToWave / ${thoughtWaveWidth});
+      float thoughtMix = luminous * frontFace * (1. - .65 * response);
+      gold = mix(gold, vec3(.86, .58, 1.), thoughtLight.x * thoughtMix);
+      gold = mix(gold, vec3(.97, .9, 1.), thoughtWave * thoughtMix);
       vec3 bareFace = gold;
       // Move the inscription inside the face, independently of the solid.
       vec2 labelUV = (texCoord - vec2(.5, .5 + letteringPose.z)) / letteringPose.xy + .5;
@@ -1450,6 +1475,7 @@
       "response",
       "responseProgress",
       "holdLight",
+      "thoughtLight",
       "powerLight",
       "readyLight",
       "responseColor",
@@ -1750,6 +1776,12 @@
       gl2.uniform1f(uniforms.response, state.response || 0);
       gl2.uniform1f(uniforms.responseProgress, state.responseProgress || 0);
       gl2.uniform1f(uniforms.holdLight, state.holdLight ?? 0);
+      gl2.uniform3f(
+        uniforms.thoughtLight,
+        state.thoughtLight?.glow ?? 0,
+        state.thoughtLight?.wave ?? 0,
+        state.thoughtLight?.radius ?? 0
+      );
       gl2.uniform1f(uniforms.powerLight, (state.drainLight ?? 0) + (state.bootLight ?? 0));
       gl2.uniform1f(uniforms.readyLight, state.readyLight ?? 0);
       gl2.uniform3f(uniforms.responseColor, ...state.responseColor || [0.38, 0.84, 0.8]);
@@ -4897,7 +4929,6 @@
   var PLUG_BOOT_DELAY_MS = 145;
   var RESET_BOOT_DELAY_MS = 46;
   var CORD_MODE_MS = 260;
-  var THOUGHT_HOLD_MS = 2e3;
   var THOUGHT_ECHO_MS = 550;
   var tactileButtons = /* @__PURE__ */ new Map();
   for (const button of document.querySelectorAll("[data-tactile-button]")) {
@@ -5102,6 +5133,22 @@
           progress === 1 && (pointers.size || dockWhileParked) && !button.disabled && !document.hidden ? cable : null
         );
       current.reducedMotion = reducedMotion.matches;
+      if (thoughtReleasedAt !== null && time - thoughtReleasedAt >= thoughtReleaseDuration)
+        thoughtReleasedAt = null;
+      current.thoughtLight = void 0;
+      if (!clickBlocked()) {
+        if (thoughtHold)
+          current.thoughtLight = thoughtLighting(time - pressedAt, reducedMotion.matches);
+        else if (thoughtReleasedAt !== null) {
+          const remaining = clamp(1 - (time - thoughtReleasedAt) / thoughtReleaseDuration, 0, 1);
+          current.thoughtLight = { glow: 0.64 * remaining ** 2, wave: 0 };
+        }
+      }
+      const { glow: thoughtGlow, wave, radius = 0 } = current.thoughtLight ?? { glow: 0, wave: 0 };
+      const thoughtMix = 1 - 0.65 * current.response;
+      rig.style.setProperty("--thought-glow", (thoughtGlow * thoughtMix).toFixed(3));
+      rig.style.setProperty("--thought-wave", (wave * thoughtMix).toFixed(3));
+      rig.style.setProperty("--thought-radius", `${(radius * 100).toFixed(1)}%`);
       const lettering = projectButtonLettering(current);
       rig.style.setProperty("--label-scale-x", lettering.scaleX.toFixed(3));
       rig.style.setProperty("--label-scale-y", lettering.scaleY.toFixed(3));
@@ -5229,7 +5276,7 @@
       const animatingPower = plugProgress2(time) < 1 || drainStartedAt !== null && time - drainStartedAt < powerDrainDuration;
       const swinging = plugState === "unplugged" && !reducedMotion.matches && plugSwing.step(current.x, button.offsetWidth, dt);
       const readoutMoving = paint2(time, dt);
-      frame = (moving || animatingPower || bootStartedAt !== null || labelChangedAt !== null || swinging || seating || slackChange || readoutMoving) && !document.hidden ? requestAnimationFrame(tick2) : 0;
+      frame = (moving || animatingPower || thoughtReleasedAt !== null || thoughtHold && time - pressedAt < thoughtHoldDuration + thoughtSettleDuration || bootStartedAt !== null || labelChangedAt !== null || swinging || seating || slackChange || readoutMoving) && !document.hidden ? requestAnimationFrame(tick2) : 0;
       if (!frame) lastFrame = 0;
     }, animate2 = function() {
       if (reducedMotion.matches) {
@@ -5275,25 +5322,19 @@
       if (thoughtStatus.textContent !== text) thoughtStatus.textContent = text;
     }, startThoughtHold2 = function() {
       if (!isSurpriseLabel2()) return;
-      const meter = document.createElement("span");
-      meter.className = "thought-hold";
-      meter.setAttribute("aria-hidden", "true");
-      meter.style.setProperty("--thought-duration", `${THOUGHT_HOLD_MS}ms`);
-      button.append(meter);
       const timer = window.setTimeout(() => {
-        meter.dataset.ready = "true";
         announceThought2(true);
         if (!clickBlocked()) emitFace2("thoughtReady");
-      }, THOUGHT_HOLD_MS);
-      thoughtHold = { meter, language: label.lang, timer };
+        animate2();
+      }, thoughtHoldDuration);
+      thoughtHold = { language: label.lang, timer };
     }, clearThoughtHold2 = function() {
       if (!thoughtHold) return;
       window.clearTimeout(thoughtHold.timer);
-      thoughtHold.meter.remove();
       thoughtHold = null;
       announceThought2();
     }, thoughtAchievement2 = function() {
-      return thoughtHold && thoughtHold.language === label.lang && isSurpriseLabel2() && performance.now() - pressedAt >= THOUGHT_HOLD_MS ? buttonAchievementBits.holdThatThought : 0;
+      return thoughtHold && thoughtHold.language === label.lang && isSurpriseLabel2() && performance.now() - pressedAt >= thoughtHoldDuration ? buttonAchievementBits.holdThatThought : 0;
     }, clearThoughtEcho2 = function() {
       window.clearTimeout(thoughtEchoTimer);
       thoughtEcho?.remove();
@@ -5335,6 +5376,7 @@
       clearResponse2();
       coastUntil = 0;
       pressedAt = performance.now();
+      thoughtReleasedAt = null;
       startThoughtHold2();
       releasedAt = null;
       pressFrom = Math.max(PRESS_START_DEPTH, current.press);
@@ -5390,6 +5432,7 @@
       target.rx = -clamp(y / halfHeight, -1, 1) * 16 * tilt;
       target.ry = clamp(x / halfWidth, -1, 1) * 22 * tilt;
     }, release2 = function(cancelled = false) {
+      thoughtReleasedAt = !cancelled && !reducedMotion.matches && thoughtAchievement2() ? performance.now() : null;
       clearThoughtHold2();
       plugPulls.endPull();
       if (cancelled && gameButton) clickSound.cancelPending();
@@ -5634,6 +5677,7 @@
     if (!maybeStage) throw new Error("Tactile button needs a stage");
     const stage = maybeStage;
     const rig = required(".button-rig", stage);
+    rig.style.setProperty("--thought-wave-width", `${thoughtWaveWidth * 100}%`);
     const label = required(".button-label", button);
     let labelText = label.textContent;
     let labelDirection = label.dir;
@@ -5704,6 +5748,7 @@
     let activatingRelease = false;
     let releaseAchievements = 0;
     let thoughtHold = null;
+    let thoughtReleasedAt = null;
     let thoughtEcho = null;
     let thoughtEchoTimer = 0;
     let pressedAt = 0, pressFrom = 0, releasedAt = null, releaseDepth = 0, releaseCopper = 0, releaseDuration = TAP_RELEASE_MS, holdTimer = 0, beatTimer = 0, phase = "idle";
@@ -5912,7 +5957,7 @@
     new MutationObserver(() => {
       if (thoughtHold && (!isSurpriseLabel2() || thoughtHold.language !== label.lang))
         clearThoughtHold2();
-      announceThought2(thoughtHold?.meter.dataset.ready === "true");
+      announceThought2(!!thoughtHold && performance.now() - pressedAt >= thoughtHoldDuration);
       if (label.textContent !== labelText || label.dir !== labelDirection) {
         labelText = label.textContent;
         labelDirection = label.dir;

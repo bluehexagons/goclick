@@ -43,6 +43,29 @@ export function holdLighting(elapsed: number) {
   return charge * (0.085 + 0.018 * beat);
 }
 
+export const thoughtHoldDuration = 2000;
+export const thoughtSettleDuration = 240;
+export const thoughtReleaseDuration = 155;
+export const thoughtWaveWidth = 0.21;
+
+export function thoughtLighting(elapsed: number, reducedMotion: boolean) {
+  if (reducedMotion) return { glow: elapsed < thoughtHoldDuration ? 0.27 : 0.76, wave: 0 };
+  if (elapsed >= thoughtHoldDuration) {
+    const settle = Math.max(0, 1 - (elapsed - thoughtHoldDuration) / thoughtSettleDuration);
+    return { glow: 0.78 + 0.2 * settle ** 2, wave: 0 };
+  }
+  // Two pulses run out along the inlays, with the second one gathering more light.
+  const swell = (start: number, duration: number) =>
+    Math.min(1, Math.max(0, (elapsed - start) / duration));
+  const second = elapsed >= 1000;
+  const beat = second ? swell(1000, thoughtHoldDuration - 1000) : swell(120, 770);
+  return {
+    glow: 0.32 * swell(110, 680) + 0.22 * swell(1000, thoughtHoldDuration - 1000),
+    wave: (second ? 0.63 : 0.43) * Math.sin(Math.PI * beat),
+    radius: 0.31 + 0.94 * beat,
+  };
+}
+
 export type PlugState = "seated" | "loose" | "unplugged";
 // Socket centers relative to the center of the game outlet SVG.
 export const outletSockets = { top: -29, bottom: 29 };

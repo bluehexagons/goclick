@@ -50,6 +50,10 @@ hover or keyboard focus eases that shading away to reveal the original finish.
 Reduced motion changes the shading immediately.
 When the label changes language, the new lettering appears immediately and
 fades to full opacity over 180 ms. Reduced motion skips the fade.
+Holding a surprise translation sends two lilac pulses through the existing
+engraved channels. The inlays brighten at two seconds to cue release and leave
+a brief glow after a completed hold. Reduced motion uses two steady levels of
+illumination, and the release prompt is also announced to screen readers.
 The button tilts toward the mouse, including after it has been unplugged or
 parked with cord slack. A parked button uses its level footprint for hover
 so a stationary cursor near an edge keeps the same tilt.

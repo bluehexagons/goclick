@@ -11,6 +11,11 @@ import {
   projectButtonLettering,
   projectButtonPose,
   projectButtonPower,
+  thoughtHoldDuration,
+  thoughtLighting,
+  thoughtReleaseDuration,
+  thoughtSettleDuration,
+  thoughtWaveWidth,
 } from "./button-geometry.js";
 import type { OutletSocket, PlugState } from "./button-geometry.js";
 import { createButtonRenderer } from "./button-3d.js";
@@ -44,7 +49,6 @@ const PLUG_SEAT_MS = 200;
 const PLUG_BOOT_DELAY_MS = 145;
 const RESET_BOOT_DELAY_MS = 46;
 const CORD_MODE_MS = 260;
-const THOUGHT_HOLD_MS = 2000;
 const THOUGHT_ECHO_MS = 550;
 const tactileButtons = new Map<HTMLButtonElement, ButtonController>();
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile-button]")) {
@@ -52,6 +56,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   if (!maybeStage) throw new Error("Tactile button needs a stage");
   const stage: HTMLElement = maybeStage;
   const rig = required(".button-rig", stage);
+  rig.style.setProperty("--thought-wave-width", `${thoughtWaveWidth * 100}%`);
   const label = required(".button-label", button);
   let labelText = label.textContent;
   let labelDirection = label.dir;
@@ -138,7 +143,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   let readiness = 0;
   let activatingRelease = false;
   let releaseAchievements = 0;
-  let thoughtHold: { meter: HTMLElement; language: string; timer: number } | null = null;
+  let thoughtHold: { language: string; timer: number } | null = null;
+  let thoughtReleasedAt: number | null = null;
   let thoughtEcho: HTMLElement | null = null;
   let thoughtEchoTimer = 0;
   let pressedAt = 0,
@@ -418,6 +424,22 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
           : null,
       );
     current.reducedMotion = reducedMotion.matches;
+    if (thoughtReleasedAt !== null && time - thoughtReleasedAt >= thoughtReleaseDuration)
+      thoughtReleasedAt = null;
+    current.thoughtLight = undefined;
+    if (!clickBlocked()) {
+      if (thoughtHold)
+        current.thoughtLight = thoughtLighting(time - pressedAt, reducedMotion.matches);
+      else if (thoughtReleasedAt !== null) {
+        const remaining = clamp(1 - (time - thoughtReleasedAt) / thoughtReleaseDuration, 0, 1);
+        current.thoughtLight = { glow: 0.64 * remaining ** 2, wave: 0 };
+      }
+    }
+    const { glow: thoughtGlow, wave, radius = 0 } = current.thoughtLight ?? { glow: 0, wave: 0 };
+    const thoughtMix = 1 - 0.65 * current.response;
+    rig.style.setProperty("--thought-glow", (thoughtGlow * thoughtMix).toFixed(3));
+    rig.style.setProperty("--thought-wave", (wave * thoughtMix).toFixed(3));
+    rig.style.setProperty("--thought-radius", `${(radius * 100).toFixed(1)}%`);
     const lettering = projectButtonLettering(current);
     rig.style.setProperty("--label-scale-x", lettering.scaleX.toFixed(3));
     rig.style.setProperty("--label-scale-y", lettering.scaleY.toFixed(3));
@@ -573,6 +595,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     frame =
       (moving ||
         animatingPower ||
+        thoughtReleasedAt !== null ||
+        (thoughtHold && time - pressedAt < thoughtHoldDuration + thoughtSettleDuration) ||
         bootStartedAt !== null ||
         labelChangedAt !== null ||
         swinging ||
@@ -638,23 +662,17 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
 
   function startThoughtHold() {
     if (!isSurpriseLabel()) return;
-    const meter = document.createElement("span");
-    meter.className = "thought-hold";
-    meter.setAttribute("aria-hidden", "true");
-    meter.style.setProperty("--thought-duration", `${THOUGHT_HOLD_MS}ms`);
-    button.append(meter);
     const timer = window.setTimeout(() => {
-      meter.dataset.ready = "true";
       announceThought(true);
       if (!clickBlocked()) emitFace("thoughtReady");
-    }, THOUGHT_HOLD_MS);
-    thoughtHold = { meter, language: label.lang, timer };
+      animate();
+    }, thoughtHoldDuration);
+    thoughtHold = { language: label.lang, timer };
   }
 
   function clearThoughtHold() {
     if (!thoughtHold) return;
     window.clearTimeout(thoughtHold.timer);
-    thoughtHold.meter.remove();
     thoughtHold = null;
     announceThought();
   }
@@ -663,7 +681,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     return thoughtHold &&
       thoughtHold.language === label.lang &&
       isSurpriseLabel() &&
-      performance.now() - pressedAt >= THOUGHT_HOLD_MS
+      performance.now() - pressedAt >= thoughtHoldDuration
       ? buttonAchievementBits.holdThatThought
       : 0;
   }
@@ -713,6 +731,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     clearResponse();
     coastUntil = 0;
     pressedAt = performance.now();
+    thoughtReleasedAt = null;
     startThoughtHold();
     releasedAt = null;
     pressFrom = Math.max(PRESS_START_DEPTH, current.press);
@@ -785,6 +804,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     target.ry = clamp(x / halfWidth, -1, 1) * 22 * tilt;
   }
   function release(cancelled = false) {
+    thoughtReleasedAt =
+      !cancelled && !reducedMotion.matches && thoughtAchievement() ? performance.now() : null;
     clearThoughtHold();
     plugPulls.endPull();
     if (cancelled && gameButton) clickSound.cancelPending();
@@ -1291,7 +1312,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   new MutationObserver(() => {
     if (thoughtHold && (!isSurpriseLabel() || thoughtHold.language !== label.lang))
       clearThoughtHold();
-    announceThought(thoughtHold?.meter.dataset.ready === "true");
+    announceThought(!!thoughtHold && performance.now() - pressedAt >= thoughtHoldDuration);
     if (label.textContent !== labelText || label.dir !== labelDirection) {
       labelText = label.textContent;
       labelDirection = label.dir;

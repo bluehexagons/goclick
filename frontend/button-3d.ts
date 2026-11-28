@@ -1,4 +1,4 @@
-import { projectButtonLettering, projectButtonScene } from "./button-geometry.js";
+import { projectButtonLettering, projectButtonScene, thoughtWaveWidth } from "./button-geometry.js";
 import { required } from "./dom.js";
 import type { ButtonState, Renderer } from "./types.js";
 
@@ -69,6 +69,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     uniform float response;
     uniform float responseProgress;
     uniform float holdLight;
+    uniform vec3 thoughtLight;
     uniform float powerLight;
     uniform float readyLight;
     uniform vec3 responseColor;
@@ -121,6 +122,11 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       float lit = clamp(luminous * energy * 1.8, 0., 1.) * frontFace;
       gold = mix(gold, lightColor * 1.3, lit);
       gold += lightColor * luminous * energy * .2 * frontFace;
+      float distanceToWave = abs(length((texCoord - .5) * 2.) - thoughtLight.z);
+      float thoughtWave = thoughtLight.y * max(0., 1. - distanceToWave / ${thoughtWaveWidth});
+      float thoughtMix = luminous * frontFace * (1. - .65 * response);
+      gold = mix(gold, vec3(.86, .58, 1.), thoughtLight.x * thoughtMix);
+      gold = mix(gold, vec3(.97, .9, 1.), thoughtWave * thoughtMix);
       vec3 bareFace = gold;
       // Move the inscription inside the face, independently of the solid.
       vec2 labelUV = (texCoord - vec2(.5, .5 + letteringPose.z)) / letteringPose.xy + .5;
@@ -194,6 +200,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     "response",
     "responseProgress",
     "holdLight",
+    "thoughtLight",
     "powerLight",
     "readyLight",
     "responseColor",
@@ -524,6 +531,12 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     gl.uniform1f(uniforms.response, state.response || 0);
     gl.uniform1f(uniforms.responseProgress, state.responseProgress || 0);
     gl.uniform1f(uniforms.holdLight, state.holdLight ?? 0);
+    gl.uniform3f(
+      uniforms.thoughtLight,
+      state.thoughtLight?.glow ?? 0,
+      state.thoughtLight?.wave ?? 0,
+      state.thoughtLight?.radius ?? 0,
+    );
     gl.uniform1f(uniforms.powerLight, (state.drainLight ?? 0) + (state.bootLight ?? 0));
     gl.uniform1f(uniforms.readyLight, state.readyLight ?? 0);
     gl.uniform3f(uniforms.responseColor, ...(state.responseColor || [0.38, 0.84, 0.8]));
