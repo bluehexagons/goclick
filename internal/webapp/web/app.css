@@ -2246,11 +2246,14 @@ select {
   background: var(--teal);
 }
 .streak-reset-button {
+  --focus-offset: -2px;
   flex: none;
   display: grid;
   place-items: center;
   width: 40px;
   height: 40px;
+  /* Match the visible calendar-to-label gap while keeping the full hit area. */
+  margin-inline-end: -5px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 50%;
@@ -2330,8 +2333,8 @@ select {
     row-gap: 1px;
   }
   .streak-icon {
-    width: 40px;
-    justify-content: center;
+    width: 35px;
+    justify-content: end;
   }
 }
 .achievement-icon {
