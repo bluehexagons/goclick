@@ -605,14 +605,28 @@ select:focus,
 [data-immersion] .score-effects {
   display: none;
 }
+[data-immersion] body,
+[data-immersion] .shell {
+  min-height: 100dvh;
+}
 [data-immersion] .game {
+  --immersion-padding: clamp(12px, 6dvh, 54px);
+  --immersion-stage-height: calc(100dvh - 2 * var(--immersion-padding));
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  padding-block: 54px;
+  padding-block: var(--immersion-padding);
 }
 [data-immersion] .play-layout {
   width: 100%;
+}
+[data-immersion] .game .button-stage {
+  max-block-size: var(--immersion-stage-height);
+  margin-block: 0;
+}
+[data-immersion] .game .button-rig {
+  /* Leave room to tilt even when viewport height limits the face. */
+  max-width: min(78%, calc(1.45 * var(--immersion-stage-height)));
 }
 .immersion-exit {
   display: grid;

@@ -947,12 +947,19 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   function keepParkedButtonInView() {
     const stageRect = stage.getBoundingClientRect();
     if (!stageRect.width || !stageRect.height) return false;
-    // Leave the center reachable after letting go outside the window or resizing it.
+    // In immersion, keep the parked face on screen as the stage recenters.
     const margin = 16;
+    const immersed = document.documentElement.dataset.immersion !== undefined;
+    const insetX = immersed
+      ? Math.min(window.innerWidth / 2, button.offsetWidth / 2 + margin)
+      : margin;
+    const insetY = immersed
+      ? Math.min(window.innerHeight / 2, button.offsetHeight / 2 + margin)
+      : margin;
     const x = stageRect.left + stageRect.width / 2;
     const y = stageRect.top + stageRect.height / 2;
-    const nextX = clamp(target.x, margin - x, window.innerWidth - margin - x);
-    const nextY = clamp(target.y, margin - y, window.innerHeight - margin - y);
+    const nextX = clamp(target.x, insetX - x, window.innerWidth - insetX - x);
+    const nextY = clamp(target.y, insetY - y, window.innerHeight - insetY - y);
     if (nextX === target.x && nextY === target.y) return false;
     target.x = nextX;
     target.y = nextY;
@@ -1437,10 +1444,16 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       refreshHover();
     }
   }).observe(button, { attributes: true, attributeFilter: ["disabled"] });
-  // Focus can stay on the button as input switches between mouse and keyboard.
-  new MutationObserver(() => {
-    if (document.activeElement === button) animate();
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-focus-input"] });
+  // Update the lighting on input changes and keep parked hardware reachable
+  // when immersion moves the stage without necessarily resizing it.
+  new MutationObserver((changes) => {
+    const shifted = changes.some(({ attributeName }) => attributeName === "data-immersion");
+    const moved = shifted && buttonStaysPut() && !pointers.size && keepParkedButtonInView();
+    if (moved || document.activeElement === button) animate();
+  }).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-focus-input", "data-immersion"],
+  });
   new MutationObserver(() => {
     if (thoughtHold && (!isSurpriseLabel() || thoughtHold.language !== label.lang))
       clearThoughtHold();

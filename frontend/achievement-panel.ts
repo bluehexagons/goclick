@@ -118,10 +118,14 @@ spoiler.addEventListener("change", () => {
   paintAchievementList();
 });
 
-export function hideAchievementNotice() {
+export function pauseAchievementNotices() {
   window.clearTimeout(noticeTimer);
-  visible.clear();
   notice.hidden = true;
+}
+
+export function hideAchievementNotice() {
+  pauseAchievementNotices();
+  visible.clear();
   live.textContent = "";
 }
 
@@ -143,20 +147,31 @@ onLanguageChange(() => {
   if (visible.size) noticeTitle.textContent = unlockTitle(visible.size);
 });
 
+function canShowNotice() {
+  return (
+    (pending.size > 0 || (notice.hidden && visible.size > 0)) &&
+    !game.hidden &&
+    !document.hidden &&
+    document.documentElement.dataset.immersion === undefined
+  );
+}
+
 export function showAchievementNotices() {
-  if (noticeScheduled || !pending.size || game.hidden || document.hidden) return;
+  if (noticeScheduled || !canShowNotice()) return;
   noticeScheduled = true;
   void Promise.resolve().then(() => {
     noticeScheduled = false;
-    if (!pending.size || game.hidden || document.hidden) return;
+    if (!canShowNotice()) return;
     const earned = [...pending];
     pending.clear();
     for (const name of earned) visible.add(name);
     noticeTitle.textContent = unlockTitle(visible.size);
     noticeNames.textContent = [...visible].join(" · ");
     notice.hidden = false;
-    const names = earned.join(". ");
-    live.textContent = `${unlockTitle(earned.length)}. ${languageDirection() === "rtl" ? `\u2066${names}\u2069` : names}.`;
+    if (earned.length) {
+      const names = earned.join(". ");
+      live.textContent = `${unlockTitle(earned.length)}. ${languageDirection() === "rtl" ? `\u2066${names}\u2069` : names}.`;
+    }
     window.clearTimeout(noticeTimer);
     noticeTimer = window.setTimeout(hideAchievementNotice, 6500);
   });

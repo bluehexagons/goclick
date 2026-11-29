@@ -33,6 +33,7 @@ import {
   clearAchievementNotice,
   hideAchievementNotice,
   paintAchievementList,
+  pauseAchievementNotices,
   showAchievementNotices,
 } from "./achievement-panel.js";
 import { paintReset, renderProgress, showReset } from "./progress-panel.js";
@@ -1089,12 +1090,14 @@ function setImmersion(enabled: boolean, restoreFocus = false) {
   if (enabled) {
     viewAnimation?.cancel();
     document.documentElement.dataset.immersion = "";
+    pauseAchievementNotices();
     leaveImmersion.hidden = false;
-    (clickButton.disabled ? leaveImmersion : clickButton).focus();
     window.scrollTo(0, 0);
+    (clickButton.disabled ? leaveImmersion : clickButton).focus({ preventScroll: true });
   } else {
     delete document.documentElement.dataset.immersion;
     leaveImmersion.hidden = true;
+    if (currentView === "game") showAchievementNotices();
     if (restoreFocus) (enterImmersion.disabled ? optionsButton : enterImmersion).focus();
   }
 }

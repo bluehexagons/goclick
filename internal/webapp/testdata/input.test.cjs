@@ -171,6 +171,7 @@ function harness(reducedMotion = true, withPower = false, withReadout = false) {
     now = 0;
   let onDisabledChanged;
   let onLabelChanged;
+  let onRootChanged;
   let onStageResize;
   const sounds = [];
   const hardwareSounds = [];
@@ -191,6 +192,7 @@ function harness(reducedMotion = true, withPower = false, withReadout = false) {
           if (target === button && attributeFilter.includes("disabled"))
             onDisabledChanged = this.callback;
           if (target === label) onLabelChanged = this.callback;
+          if (target === document.documentElement) onRootChanged = this.callback;
         }
       },
       ResizeObserver: class {
@@ -259,6 +261,7 @@ function harness(reducedMotion = true, withPower = false, withReadout = false) {
     plugControl,
     thoughtStatus,
     resizeStage: () => onStageResize(),
+    changeRoot: (attributeName) => onRootChanged([{ attributeName }]),
     changeLabel(text, language = label.lang) {
       label.textContent = text;
       label.lang = language;
@@ -1394,7 +1397,7 @@ test("a long mouse drag lets the connected button return immediately", () => {
   assert.equal(h.position().x, 0);
 });
 
-test("the unplugged button stays where it is released and remains reachable after resize", () => {
+test("the unplugged button stays parked and remains reachable after layout changes", () => {
   for (const [pointerType, reduced] of [
     ["mouse", false],
     ["touch", true],
@@ -1456,6 +1459,15 @@ test("the unplugged button stays where it is released and remains reachable afte
     h.window.fire("resize");
     settle();
     assert.deepEqual(position(), [154, 110]);
+
+    // Immersion can move the stage even if its dimensions stay the same.
+    const stageBounds = h.stage.getBoundingClientRect();
+    h.stage.getBoundingClientRect = () => ({ ...stageBounds, top: 570, bottom: 714 });
+    h.document.documentElement.dataset.immersion = "";
+    h.changeRoot("data-immersion");
+    settle();
+    assert.deepEqual(position(), [24, -10]);
+    assert.equal(h.power.dataset.plug, "unplugged");
   }
 });
 

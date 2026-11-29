@@ -2048,6 +2048,34 @@ test("a save confirmed in a hidden tab announces its badge after returning", asy
   assert.equal(h.element("#achievement-notice-names").textContent, "Sentence");
 });
 
+test("immersion pauses the current achievement notice and queues new unlocks until exit", async () => {
+  const h = await harness({ initialFetch: async () => response(game(24)), expectedCount: 24 });
+  const notice = h.element("#achievement-notice");
+  const live = h.element("#achievement-announcement");
+  const button = h.element("#click-button");
+
+  h.fetch(async () => response(counters(25)));
+  await button.fire("click");
+  assert.equal(notice.hidden, false);
+  assert.equal(live.textContent, "Achievement unlocked. Sentence.");
+
+  h.element("#enter-immersion").fire("click");
+  assert.equal(notice.hidden, true);
+  h.fetch(async () => response(counters(100)));
+  await button.fire("click");
+  h.runTimers();
+  assert.equal(notice.hidden, true);
+  assert.equal(live.textContent, "Achievement unlocked. Sentence.");
+
+  h.element("#leave-immersion").fire("click");
+  await settle();
+  assert.equal(notice.hidden, false);
+  assert.equal(h.element("#achievement-notice-names").textContent, "Sentence · Paragraph");
+  assert.equal(live.textContent, "Achievement unlocked. Paragraph.");
+  h.runTimers();
+  assert.equal(notice.hidden, true);
+});
+
 test("local button achievements record interactions without clicks and persist with the save", async () => {
   const h = await harness({ storage: [["goclick.mode", "local"]], clickAchievements: 58 });
   const button = h.element("#click-button");

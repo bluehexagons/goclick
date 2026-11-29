@@ -5678,10 +5678,13 @@
       const stageRect = stage.getBoundingClientRect();
       if (!stageRect.width || !stageRect.height) return false;
       const margin = 16;
+      const immersed = document.documentElement.dataset.immersion !== void 0;
+      const insetX = immersed ? Math.min(window.innerWidth / 2, button.offsetWidth / 2 + margin) : margin;
+      const insetY = immersed ? Math.min(window.innerHeight / 2, button.offsetHeight / 2 + margin) : margin;
       const x = stageRect.left + stageRect.width / 2;
       const y = stageRect.top + stageRect.height / 2;
-      const nextX = clamp(target.x, margin - x, window.innerWidth - margin - x);
-      const nextY = clamp(target.y, margin - y, window.innerHeight - margin - y);
+      const nextX = clamp(target.x, insetX - x, window.innerWidth - insetX - x);
+      const nextY = clamp(target.y, insetY - y, window.innerHeight - insetY - y);
       if (nextX === target.x && nextY === target.y) return false;
       target.x = nextX;
       target.y = nextY;
@@ -6187,9 +6190,14 @@
         refreshHover2();
       }
     }).observe(button, { attributes: true, attributeFilter: ["disabled"] });
-    new MutationObserver(() => {
-      if (document.activeElement === button) animate2();
-    }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-focus-input"] });
+    new MutationObserver((changes) => {
+      const shifted = changes.some(({ attributeName }) => attributeName === "data-immersion");
+      const moved = shifted && buttonStaysPut2() && !pointers.size && keepParkedButtonInView2();
+      if (moved || document.activeElement === button) animate2();
+    }).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-focus-input", "data-immersion"]
+    });
     new MutationObserver(() => {
       if (thoughtHold && (!isSurpriseLabel2() || thoughtHold.language !== label.lang))
         clearThoughtHold2();
@@ -7236,10 +7244,13 @@
     }
     paintAchievementList();
   });
-  function hideAchievementNotice() {
+  function pauseAchievementNotices() {
     window.clearTimeout(noticeTimer);
-    visible.clear();
     notice.hidden = true;
+  }
+  function hideAchievementNotice() {
+    pauseAchievementNotices();
+    visible.clear();
     live.textContent = "";
   }
   function clearAchievementNotice() {
@@ -7257,20 +7268,25 @@
   onLanguageChange(() => {
     if (visible.size) noticeTitle.textContent = unlockTitle(visible.size);
   });
+  function canShowNotice() {
+    return (pending.size > 0 || notice.hidden && visible.size > 0) && !game.hidden && !document.hidden && document.documentElement.dataset.immersion === void 0;
+  }
   function showAchievementNotices() {
-    if (noticeScheduled || !pending.size || game.hidden || document.hidden) return;
+    if (noticeScheduled || !canShowNotice()) return;
     noticeScheduled = true;
     void Promise.resolve().then(() => {
       noticeScheduled = false;
-      if (!pending.size || game.hidden || document.hidden) return;
+      if (!canShowNotice()) return;
       const earned = [...pending];
       pending.clear();
       for (const name of earned) visible.add(name);
       noticeTitle.textContent = unlockTitle(visible.size);
       noticeNames.textContent = [...visible].join(" \xB7 ");
       notice.hidden = false;
-      const names = earned.join(". ");
-      live.textContent = `${unlockTitle(earned.length)}. ${languageDirection() === "rtl" ? `\u2066${names}\u2069` : names}.`;
+      if (earned.length) {
+        const names = earned.join(". ");
+        live.textContent = `${unlockTitle(earned.length)}. ${languageDirection() === "rtl" ? `\u2066${names}\u2069` : names}.`;
+      }
       window.clearTimeout(noticeTimer);
       noticeTimer = window.setTimeout(hideAchievementNotice, 6500);
     });
@@ -8340,12 +8356,14 @@
     if (enabled2) {
       viewAnimation?.cancel();
       document.documentElement.dataset.immersion = "";
+      pauseAchievementNotices();
       leaveImmersion.hidden = false;
-      (clickButton.disabled ? leaveImmersion : clickButton).focus();
       window.scrollTo(0, 0);
+      (clickButton.disabled ? leaveImmersion : clickButton).focus({ preventScroll: true });
     } else {
       delete document.documentElement.dataset.immersion;
       leaveImmersion.hidden = true;
+      if (currentView === "game") showAchievementNotices();
       if (restoreFocus) (enterImmersion.disabled ? optionsButton : enterImmersion).focus();
     }
   }
