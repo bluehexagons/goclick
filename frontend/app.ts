@@ -7,7 +7,6 @@ import { localGame } from "./local-game.js";
 import { tactileButtons } from "./button.js";
 import { clickFeedback } from "./click-feedback.js";
 import { clickSound } from "./sound.js";
-import type { SoundProfile } from "./sound-design.js";
 import { bindOptionPreferences } from "./option-preferences.js";
 import { offlineWorkerReady } from "./offline-worker.js";
 import { statsShare } from "./share.js";
@@ -58,6 +57,7 @@ const buttonLanguage = createButtonLanguage(currentLanguage());
 const buttonLabel = $(".button-label", clickButton);
 const counterCard = $("#counter-card");
 const playerStatus = $("#player-status");
+const networkNotice = $("#network-notice");
 const retryGameButton = $<HTMLButtonElement>("#retry-game-button");
 const retryBootButton = $<HTMLButtonElement>("#retry-boot-button");
 const refreshCounterButton = $<HTMLButtonElement>("#refresh-counter");
@@ -66,6 +66,7 @@ const connection = $("#connection");
 const pendingIndicator = $("#pending-clicks");
 type View = "loading" | "home" | "login" | "signup" | "game" | "achievements";
 let currentView: View | "" = "";
+const isImmersed = () => document.documentElement.dataset.immersion !== undefined;
 let lastGameError: MessageKey | null = null;
 let connectionState: "" | "loading" | "error" = "";
 let lastPing: number | null = null;
@@ -204,8 +205,7 @@ function show(view: View) {
   }
   currentView = view;
   enterImmersion.hidden = view !== "game";
-  if (view !== "game" && document.documentElement.dataset.immersion !== undefined)
-    setImmersion(false);
+  if (view !== "game" && isImmersed()) setImmersion(false);
   const player = isPlayerView(view);
   if (changed) window.scrollTo(0, 0);
   views.loading.hidden = view !== "loading";
@@ -270,7 +270,9 @@ function showError(id: string, message: string, focus = false) {
 }
 
 function showGameError(key: MessageKey, focus = false) {
-  showError("#game-error", t(key), focus);
+  const interrupted = isImmersed() && (focus || !gameReady);
+  if (interrupted) setImmersion(false);
+  showError("#game-error", t(key), focus || interrupted);
   lastGameError = key;
 }
 
@@ -435,7 +437,8 @@ function updateGameControls() {
   retryGameButton.disabled = refreshCounterButton.disabled || !!counterLoad;
   $<HTMLButtonElement>("#share-stats").disabled =
     !gameReady || signingOut || pendingClicks > 0 || !!counterLoad || localSaveReplacing;
-  $("#network-notice").hidden = !offline || localMode;
+  networkNotice.hidden = !offline || localMode;
+  enterImmersion.disabled = !gameReady || !networkNotice.hidden;
   $("#counter-label").textContent = t(localMode ? "localClicks" : "savedClicks");
   $(".connection-label").textContent = t(localMode ? "simPing" : "ping");
   document.querySelectorAll<HTMLButtonElement>("[data-play-local]").forEach((button) => {
@@ -633,7 +636,12 @@ function refreshGame() {
 window.addEventListener("offline", () => {
   offline = true;
   updateGameControls();
-  if (!localMode) setConnection(null, "error");
+  if (localMode) return;
+  setConnection(null, "error");
+  if (isImmersed()) {
+    setImmersion(false);
+    networkNotice.focus();
+  }
 });
 window.addEventListener("online", () => {
   offline = false;
@@ -868,8 +876,9 @@ async function recordButtonAchievement(interaction: ButtonInteraction) {
 clickButton.addEventListener("click", async (event) => {
   if (currentView !== "game" || clickButton.disabled) return;
   paintButtonLanguage(buttonLanguage.click(performance.now(), currentLanguage()));
-  const earned = tactileButtons.get(clickButton)?.clickAchievements ?? 0;
-  const sound = clickSound.activeProfile();
+  const controller = tactileButtons.get(clickButton);
+  const earned = controller?.clickAchievements ?? 0;
+  const sound = controller?.releaseSound;
   if (localMode) {
     await clickLocal(event, earned, sound);
     return;
@@ -895,17 +904,24 @@ clickButton.addEventListener("click", async (event) => {
   updatePendingIndicator();
   const feedback = clickFeedback.start(clickButton, event);
   updateGameControls();
-  const started = performance.now();
   const generation = clickGeneration;
   setConnection(null, "loading");
   let saved = false;
+  let started = 0;
   try {
+    const profile = sound && typeof sound !== "string" ? await sound : sound;
+    if (generation !== clickGeneration) return;
+    if (offline) {
+      feedback.fail(false);
+      return;
+    }
+    started = performance.now();
     const data = await api<Counters>("/api/clicks", {
       method: "POST",
       headers: {
         "X-GoClick-User-ID": user.id,
         ...(earned ? { "X-GoClick-Button-Achievements": String(earned) } : {}),
-        ...(sound ? { "X-GoClick-Sound-Profile": sound } : {}),
+        ...(profile ? { "X-GoClick-Sound-Profile": profile } : {}),
       },
     });
     if (generation !== clickGeneration) return;
@@ -1069,11 +1085,11 @@ function setImmersion(enabled: boolean, restoreFocus = false) {
   }
 }
 enterImmersion.addEventListener("click", () => {
-  if (currentView === "game") setImmersion(true);
+  if (currentView === "game" && !enterImmersion.disabled) setImmersion(true);
 });
 leaveImmersion.addEventListener("click", () => setImmersion(false, true));
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && document.documentElement.dataset.immersion !== undefined) {
+  if (event.key === "Escape" && isImmersed()) {
     event.preventDefault();
     setImmersion(false, true);
   }
@@ -1173,7 +1189,7 @@ $<HTMLButtonElement>("#leave-local").addEventListener("click", async () => {
 async function clickLocal(
   event: Activation = { detail: 0, clientX: 0, clientY: 0 },
   earned = 0,
-  sound?: SoundProfile,
+  sound?: ReturnType<typeof clickSound.play>,
 ) {
   if (!gameReady || localSaveReplacing || pendingClicks >= maxPendingClicks) return;
   const feedback = clickFeedback.start(clickButton, event, true),
@@ -1186,8 +1202,10 @@ async function clickLocal(
   updateGameControls();
   setConnection(null, "loading");
   try {
-    // Save immediately; simulated ping affects only the visual acknowledgement.
-    const data = await localGame.change(() => localGame.increment(undefined, earned, sound));
+    const profile = sound && typeof sound !== "string" ? await sound : sound;
+    if (generation !== clickGeneration) return;
+    // Simulated ping affects only the visual acknowledgement.
+    const data = await localGame.change(() => localGame.increment(undefined, earned, profile));
     if (generation !== clickGeneration) return;
     paintLastClick(true);
     renderCounters(data, false, true);

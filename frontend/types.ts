@@ -1,4 +1,5 @@
 import type { OutletSocket } from "./button-geometry.js";
+import type { clickSound } from "./sound.js";
 
 export interface User {
   id: string;
@@ -108,6 +109,7 @@ export interface ButtonState {
 }
 export interface ButtonController {
   readonly clickAchievements: number;
+  readonly releaseSound: ReturnType<typeof clickSound.play>;
   awardThought(): void;
   reset(cancelled?: boolean): void;
   respond(state: ResponseState, effect?: ButtonResponseEffect): void;

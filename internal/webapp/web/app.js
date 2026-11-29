@@ -2262,6 +2262,7 @@
       else if (allowCreate) {
         pendingCue = { emit, requestedAt: performance.now() };
         requestResume(audio, source);
+        return true;
       }
     } catch {
     }
@@ -2270,10 +2271,6 @@
     if (document.hidden) suspend();
   });
   var clickSound = {
-    activeProfile() {
-      if (enabled && powered && volume > 0 && !document.hidden && typeof window.AudioContext === "function")
-        return profile;
-    },
     play(kind) {
       if (!powered) return;
       if (kind === "hold") {
@@ -2281,7 +2278,9 @@
         return;
       }
       const physical = kind === "press" || kind === "release";
-      withAudio(
+      let playedProfile;
+      let finishRelease;
+      const waitingForResume = withAudio(
         physical,
         (audio) => {
           const now = performance.now();
@@ -2289,6 +2288,10 @@
           if (!physical && now - responseAt < responseInterval && (!failure || responseWasFailure))
             return;
           synthesize(audio, kind);
+          if (kind === "release" && volume > 0) {
+            playedProfile = profile;
+            finishRelease?.(playedProfile);
+          }
           if (!physical) {
             responseAt = now;
             responseWasFailure = failure;
@@ -2296,6 +2299,16 @@
         },
         { source: kind === "press" ? "press" : "gesture" }
       );
+      if (kind === "release" && volume > 0 && waitingForResume) {
+        return new Promise((resolve) => {
+          const timer = window.setTimeout(resolve, maxUnlockDelay);
+          finishRelease = (value) => {
+            window.clearTimeout(timer);
+            resolve(value);
+          };
+        });
+      }
+      return playedProfile;
     },
     setPowered(value) {
       powered = value;
@@ -5837,6 +5850,7 @@
     const rig = required(".button-rig", stage);
     rig.style.setProperty("--thought-wave-width", `${thoughtWaveWidth * 100}%`);
     const label = required(".button-label", button);
+    let releaseSound;
     let labelText = label.textContent;
     let labelDirection = label.dir;
     let labelChangedAt = null;
@@ -6103,7 +6117,7 @@
         begin2();
         release2();
       }
-      if (gameButton) clickSound.play("release");
+      if (gameButton) releaseSound = clickSound.play("release");
       if (!activatingRelease) echoSurpriseLabel2();
       showStrike2();
     });
@@ -6190,6 +6204,9 @@
       stageWasVisible = visible2;
     }).observe(stage);
     tactileButtons.set(button, {
+      get releaseSound() {
+        return releaseSound;
+      },
       get clickAchievements() {
         return releaseAchievements | (cordSlack ? buttonAchievementBits.slackClick : 0) | (plugState === "unplugged" ? buttonAchievementBits.offGrid : 0);
       },
@@ -7354,6 +7371,7 @@
   var buttonLabel = required(".button-label", clickButton);
   var counterCard = required("#counter-card");
   var playerStatus = required("#player-status");
+  var networkNotice = required("#network-notice");
   var retryGameButton = required("#retry-game-button");
   var retryBootButton = required("#retry-boot-button");
   var refreshCounterButton = required("#refresh-counter");
@@ -7361,6 +7379,7 @@
   var connection = required("#connection");
   var pendingIndicator = required("#pending-clicks");
   var currentView = "";
+  var isImmersed = () => document.documentElement.dataset.immersion !== void 0;
   var lastGameError = null;
   var connectionState = "";
   var lastPing = null;
@@ -7477,8 +7496,7 @@
     }
     currentView = view;
     enterImmersion.hidden = view !== "game";
-    if (view !== "game" && document.documentElement.dataset.immersion !== void 0)
-      setImmersion(false);
+    if (view !== "game" && isImmersed()) setImmersion(false);
     const player = isPlayerView(view);
     if (changed) window.scrollTo(0, 0);
     views.loading.hidden = view !== "loading";
@@ -7538,7 +7556,9 @@
     if (message3 && focus) element.focus();
   }
   function showGameError(key, focus = false) {
-    showError("#game-error", message2(key), focus);
+    const interrupted = isImmersed() && (focus || !gameReady);
+    if (interrupted) setImmersion(false);
+    showError("#game-error", message2(key), focus || interrupted);
     lastGameError = key;
   }
   function paintButtonLanguage(code) {
@@ -7665,7 +7685,8 @@
     refreshCounterButton.setAttribute("aria-busy", String(!!counterLoad));
     retryGameButton.disabled = refreshCounterButton.disabled || !!counterLoad;
     required("#share-stats").disabled = !gameReady || signingOut || pendingClicks > 0 || !!counterLoad || localSaveReplacing;
-    required("#network-notice").hidden = !offline || localMode;
+    networkNotice.hidden = !offline || localMode;
+    enterImmersion.disabled = !gameReady || !networkNotice.hidden;
     required("#counter-label").textContent = message2(localMode ? "localClicks" : "savedClicks");
     required(".connection-label").textContent = message2(localMode ? "simPing" : "ping");
     document.querySelectorAll("[data-play-local]").forEach((button) => {
@@ -7841,7 +7862,12 @@
   window.addEventListener("offline", () => {
     offline = true;
     updateGameControls();
-    if (!localMode) setConnection(null, "error");
+    if (localMode) return;
+    setConnection(null, "error");
+    if (isImmersed()) {
+      setImmersion(false);
+      networkNotice.focus();
+    }
   });
   window.addEventListener("online", () => {
     offline = false;
@@ -8050,8 +8076,9 @@
   clickButton.addEventListener("click", async (event) => {
     if (currentView !== "game" || clickButton.disabled) return;
     paintButtonLanguage(buttonLanguage.click(performance.now(), currentLanguage()));
-    const earned = tactileButtons.get(clickButton)?.clickAchievements ?? 0;
-    const sound = clickSound.activeProfile();
+    const controller = tactileButtons.get(clickButton);
+    const earned = controller?.clickAchievements ?? 0;
+    const sound = controller?.releaseSound;
     if (localMode) {
       await clickLocal(event, earned, sound);
       return;
@@ -8070,17 +8097,24 @@
     updatePendingIndicator();
     const feedback = clickFeedback.start(clickButton, event);
     updateGameControls();
-    const started = performance.now();
     const generation = clickGeneration;
     setConnection(null, "loading");
     let saved = false;
+    let started = 0;
     try {
+      const profile2 = sound && typeof sound !== "string" ? await sound : sound;
+      if (generation !== clickGeneration) return;
+      if (offline) {
+        feedback.fail(false);
+        return;
+      }
+      started = performance.now();
       const data = await api("/api/clicks", {
         method: "POST",
         headers: {
           "X-GoClick-User-ID": user.id,
           ...earned ? { "X-GoClick-Button-Achievements": String(earned) } : {},
-          ...sound ? { "X-GoClick-Sound-Profile": sound } : {}
+          ...profile2 ? { "X-GoClick-Sound-Profile": profile2 } : {}
         }
       });
       if (generation !== clickGeneration) return;
@@ -8237,11 +8271,11 @@
     }
   }
   enterImmersion.addEventListener("click", () => {
-    if (currentView === "game") setImmersion(true);
+    if (currentView === "game" && !enterImmersion.disabled) setImmersion(true);
   });
   leaveImmersion.addEventListener("click", () => setImmersion(false, true));
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && document.documentElement.dataset.immersion !== void 0) {
+    if (event.key === "Escape" && isImmersed()) {
       event.preventDefault();
       setImmersion(false, true);
     }
@@ -8345,7 +8379,9 @@
     updateGameControls();
     setConnection(null, "loading");
     try {
-      const data = await localGame.change(() => localGame.increment(void 0, earned, sound));
+      const profile2 = sound && typeof sound !== "string" ? await sound : sound;
+      if (generation !== clickGeneration) return;
+      const data = await localGame.change(() => localGame.increment(void 0, earned, profile2));
       if (generation !== clickGeneration) return;
       paintLastClick(true);
       renderCounters(data, false, true);

@@ -134,7 +134,7 @@ function harness({
   };
   const sound = frontend({
     document,
-    window: { AudioContext: unavailable ? undefined : AudioContext },
+    window: { AudioContext: unavailable ? undefined : AudioContext, setTimeout, clearTimeout },
     performance: { now: () => now },
   }).load("sound").clickSound;
   return {
@@ -183,6 +183,37 @@ test("sound defaults off and neither enabling nor responses allocate audio", () 
   h.sound.play("release");
   assert.equal(h.contexts.length, 1);
   assert.equal(h.sources.length, 2);
+});
+
+test("only a release scheduled with audible sound reports its profile", () => {
+  const h = harness();
+  assert.equal(h.sound.play("release"), undefined);
+  h.sound.setEnabled(true);
+  h.sound.setProfile("clack");
+  assert.equal(h.sound.play("press"), undefined);
+  assert.equal(h.sound.play("release"), "clack");
+  h.fail("start");
+  assert.equal(h.sound.play("release"), undefined);
+  h.fail("");
+  h.sound.setVolume(0);
+  assert.equal(h.sound.play("release"), undefined);
+  h.sound.setVolume(1);
+  h.sound.setPowered(false);
+  assert.equal(h.sound.play("release"), undefined);
+});
+
+test("a release can report its profile after audio unlocks, but expires if blocked", async () => {
+  const unlocked = harness({ state: "suspended" });
+  unlocked.sound.setEnabled(true);
+  unlocked.sound.setProfile("clack");
+  const played = unlocked.sound.play("release");
+  unlocked.resume();
+  assert.equal(await played, "clack");
+
+  const blocked = harness({ state: "suspended", fail: "resume" });
+  blocked.sound.setEnabled(true);
+  assert.equal(await blocked.sound.play("release"), undefined);
+  assert.equal(blocked.sources.length, 0);
 });
 
 test("an allowed startup sounds once, and delayed autoplay does not replay on a later gesture", async () => {

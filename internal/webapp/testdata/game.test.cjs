@@ -216,6 +216,7 @@ async function harness(options = {}) {
       values: () => [],
       get: () => ({
         clickAchievements: options.clickAchievements,
+        releaseSound: options.releaseSound,
         awardThought() {
           thoughtAwards++;
         },
@@ -231,7 +232,7 @@ async function harness(options = {}) {
   const runtime = frontend(globals, {
     button: { tactileButtons: globals.tactileButtons },
     "click-feedback": { clickFeedback: globals.clickFeedback },
-    ...(options.sound ? { sound: { clickSound: { activeProfile() {}, ...options.sound } } } : {}),
+    ...(options.sound ? { sound: { clickSound: options.sound } } : {}),
   });
   const context = options.production ? runtime.bundle("app") : runtime.load("app");
   await settle();
@@ -748,6 +749,18 @@ test("offline clicks are paused and reconnection reads progress without replayin
     h.requests.map((r) => r.method),
     ["GET"],
   );
+});
+
+test("losing the online connection exits immersion and exposes the pause notice", async () => {
+  const h = await harness();
+  h.element("#enter-immersion").fire("click");
+  assert.equal(h.document.documentElement.dataset.immersion, "");
+  h.window.fire("offline");
+  assert.equal(h.document.documentElement.dataset.immersion, undefined);
+  assert.equal(h.element("#leave-immersion").hidden, true);
+  assert.equal(h.element("#network-notice").hidden, false);
+  assert.equal(h.document.activeElement, h.element("#network-notice"));
+  assert.equal(h.element("#enter-immersion").disabled, true);
 });
 
 test("a click finishing while offline does not re-enable the button", async () => {
@@ -1351,6 +1364,43 @@ test("a successful response without a click count is an unconfirmed save", async
   assert.equal(h.feedback[0].uncertain, true);
   assert.equal(h.feedback[0].ms, undefined);
   assert.deepEqual(h.requests, [{ url: "/api/clicks", method: "POST" }]);
+});
+
+test("an unconfirmed save exits immersion so the player can refresh the counter", async () => {
+  const h = await harness();
+  h.element("#enter-immersion").fire("click");
+  assert.equal(h.document.documentElement.dataset.immersion, "");
+  h.fetch(async () => response({ message: "OK" }));
+  await h.element("#click-button").fire("click");
+  assert.equal(h.document.documentElement.dataset.immersion, undefined);
+  assert.equal(h.element("#retry-game-button").hidden, false);
+  assert.equal(h.document.activeElement, h.element("#game-error"));
+});
+
+test("a click sends the profile that played on release after audio unlocks", async () => {
+  const release = deferred();
+  const h = await harness({ releaseSound: release.promise });
+  h.fetch(async (_url, { headers }) => {
+    assert.equal(headers.get("X-GoClick-Sound-Profile"), "clack");
+    return response(counters(11));
+  });
+  const saving = h.element("#click-button").fire("click");
+  assert.deepEqual(h.requests, []);
+  release.resolve("clack");
+  await saving;
+  assert.equal(h.element("#click-count").textContent, "11");
+});
+
+test("losing the connection while audio unlocks clears the unsent click", async () => {
+  const release = deferred();
+  const h = await harness({ releaseSound: release.promise });
+  const saving = h.element("#click-button").fire("click");
+  h.window.fire("offline");
+  release.resolve("clack");
+  await saving;
+  assert.equal(h.element("#pending-clicks").hidden, true);
+  assert.equal(h.feedback[0].failed, true);
+  assert.deepEqual(h.requests, []);
 });
 
 test("a timed-out click releases pending controls without replaying an uncertain save", async () => {

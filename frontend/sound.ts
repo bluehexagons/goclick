@@ -261,6 +261,7 @@ function withAudio(
       // allowed. Keep their requests independent, and keep only the latest cue.
       pendingCue = { emit, requestedAt: performance.now() };
       requestResume(audio, source);
+      return true;
     }
   } catch {
     // Unsupported or unavailable audio must never prevent a click from saving.
@@ -272,16 +273,6 @@ document.addEventListener("visibilitychange", () => {
 });
 
 export const clickSound = {
-  activeProfile() {
-    if (
-      enabled &&
-      powered &&
-      volume > 0 &&
-      !document.hidden &&
-      typeof window.AudioContext === "function"
-    )
-      return profile;
-  },
   play(kind: SoundCue) {
     if (!powered) return;
     if (kind === "hold") {
@@ -289,7 +280,9 @@ export const clickSound = {
       return;
     }
     const physical = kind === "press" || kind === "release";
-    withAudio(
+    let playedProfile: SoundProfile | undefined;
+    let finishRelease: ((value: SoundProfile | undefined) => void) | undefined;
+    const waitingForResume = withAudio(
       physical,
       (audio) => {
         const now = performance.now();
@@ -300,6 +293,10 @@ export const clickSound = {
         if (!physical && now - responseAt < responseInterval && (!failure || responseWasFailure))
           return;
         synthesize(audio, kind);
+        if (kind === "release" && volume > 0) {
+          playedProfile = profile;
+          finishRelease?.(playedProfile);
+        }
         if (!physical) {
           responseAt = now;
           responseWasFailure = failure;
@@ -307,6 +304,18 @@ export const clickSound = {
       },
       { source: kind === "press" ? "press" : "gesture" },
     );
+    if (kind === "release" && volume > 0 && waitingForResume) {
+      // A browser may unlock audio on release. Credit it only if the cue
+      // starts within the same window that prevents stale sound from replaying.
+      return new Promise<SoundProfile | undefined>((resolve) => {
+        const timer = window.setTimeout(resolve, maxUnlockDelay);
+        finishRelease = (value) => {
+          window.clearTimeout(timer);
+          resolve(value);
+        };
+      });
+    }
+    return playedProfile;
   },
   setPowered(value: boolean) {
     powered = value;

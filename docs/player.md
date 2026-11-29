@@ -17,7 +17,8 @@ unavailable, keep the loaded tab open to play while disconnected.
   and room reverb or preview a sound without adding a click.
 - **Immersion** — In **Options**, choose **Enter immersion mode** to play with
   just the button scene visible. Select **Exit immersion** or press Escape to
-  restore the interface.
+  restore the interface. If a click can’t be saved or your online connection
+  drops, the game returns to the full interface and shows the recovery message.
 - **Motion** — Choose **Auto** to follow your device's setting, **Reduced** for
   quieter visuals, or **Full** for the full animation.
 - **Language** — Choose from thirteen languages in the header. The game starts

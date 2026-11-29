@@ -73,6 +73,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   const rig = required(".button-rig", stage);
   rig.style.setProperty("--thought-wave-width", `${thoughtWaveWidth * 100}%`);
   const label = required(".button-label", button);
+  let releaseSound: ButtonController["releaseSound"];
   let labelText = label.textContent;
   let labelDirection = label.dir;
   let labelChangedAt: number | null = null;
@@ -1395,7 +1396,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       begin();
       release();
     }
-    if (gameButton) clickSound.play("release");
+    if (gameButton) releaseSound = clickSound.play("release");
     if (!activatingRelease) echoSurpriseLabel();
     showStrike();
   });
@@ -1501,6 +1502,9 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     stageWasVisible = visible;
   }).observe(stage);
   tactileButtons.set(button, {
+    get releaseSound() {
+      return releaseSound;
+    },
     get clickAchievements() {
       return (
         releaseAchievements |
