@@ -13,30 +13,17 @@
     <a draggable="false" class="skip-link" href="#main-content" data-i18n="skip">Skip to content</a>
     <div class="shell">
       <header class="site-header">
-        <div class="site-links">
-          <a draggable="false" class="brand" href="./" aria-label="Go Click home" lang="en">
-            <img
-              draggable="false"
-              class="brand-mark"
-              src="./favicon.svg"
-              width="36"
-              height="36"
-              alt=""
-            />
-            <span>Go Click</span>
-          </a>
-          <a
-            id="open-achievements"
-            class="button button-quiet achievement-nav"
-            href="./?view=achievements"
-            hidden
-          >
-            <svg class="achievement-icon" viewBox="0 0 48 48" aria-hidden="true">
-              <use href="./achievement-icons.svg#medal" />
-            </svg>
-            <span data-i18n="achievements">Achievements</span>
-          </a>
-        </div>
+        <a draggable="false" class="brand" href="./" aria-label="Go Click home" lang="en">
+          <img
+            draggable="false"
+            class="brand-mark"
+            src="./favicon.svg"
+            width="36"
+            height="36"
+            alt=""
+          />
+          <span>Go Click</span>
+        </a>
         <div class="header-actions">
           <div class="language-selector" data-game-language>
             <span id="language-label" class="visually-hidden" data-i18n="language">Language</span>
@@ -60,6 +47,60 @@
             </button>
             <div id="language-menu" role="menu" aria-labelledby="language-label" hidden></div>
           </div>
+          <button
+            id="motion-shortcut"
+            class="button button-quiet motion-shortcut"
+            type="button"
+            aria-label="Turn on motion effects"
+            data-i18n-aria-label="motion"
+            title="Reduced motion is on. Turn on motion effects."
+            data-i18n-title="motionHint"
+            hidden
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <use href="./icons.svg#motion" />
+            </svg>
+          </button>
+          <button
+            id="sound-toggle"
+            class="button button-quiet sound-toggle"
+            type="button"
+            aria-label="Sound effects"
+            aria-pressed="false"
+            title="Sound off · Turn on sound effects"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <use href="./icons.svg#speaker" />
+              <path class="sound-waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+              <path class="sound-muted" d="m16 9 6 6m0-6-6 6" />
+            </svg>
+          </button>
+          <button
+            id="options-button"
+            class="button button-quiet options-button"
+            type="button"
+            aria-label="Options"
+            data-i18n-aria-label="options"
+            title="Options"
+            data-i18n-title="options"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <use href="./icons.svg#settings" />
+            </svg>
+          </button>
+        </div>
+        <div class="header-navigation">
+          <a
+            id="open-achievements"
+            class="button button-quiet achievement-nav"
+            href="./?view=achievements"
+            hidden
+          >
+            <svg class="achievement-icon" viewBox="0 0 48 48" aria-hidden="true">
+              <use href="./achievement-icons.svg#medal" />
+            </svg>
+            <span data-i18n="achievements">Achievements</span>
+          </a>
           <nav
             id="guest-nav"
             class="nav-actions"
@@ -106,10 +147,9 @@
               data-i18n-aria-label="signOut"
               title="Sign out"
               data-i18n-title="signOut"
+              data-i18n="signOut"
             >
-              <svg class="icon nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="./icons.svg#logout" /></svg
-              ><span class="nav-label" data-i18n="signOut">Sign out</span>
+              Sign out
             </button>
           </nav>
           <nav
@@ -128,53 +168,11 @@
               data-i18n-aria-label="backOnline"
               title="Back online"
               data-i18n-title="backOnline"
+              data-i18n="backOnline"
             >
-              <svg class="icon nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="./icons.svg#arrow" /></svg
-              ><span class="nav-label" data-i18n="backOnline">Back online</span>
+              Back online
             </button>
           </nav>
-          <button
-            id="motion-shortcut"
-            class="button button-quiet motion-shortcut"
-            type="button"
-            aria-label="Turn on motion effects"
-            data-i18n-aria-label="motion"
-            title="Reduced motion is on. Turn on motion effects."
-            data-i18n-title="motionHint"
-            hidden
-          >
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <use href="./icons.svg#motion" />
-            </svg>
-          </button>
-          <button
-            id="sound-toggle"
-            class="button button-quiet sound-toggle"
-            type="button"
-            aria-label="Sound effects"
-            aria-pressed="false"
-            title="Sound off · Turn on sound effects"
-          >
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <use href="./icons.svg#speaker" />
-              <path class="sound-waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
-              <path class="sound-muted" d="m16 9 6 6m0-6-6 6" />
-            </svg>
-          </button>
-          <button
-            id="options-button"
-            class="button button-quiet options-button"
-            type="button"
-            aria-label="Options"
-            data-i18n-aria-label="options"
-            title="Options"
-            data-i18n-title="options"
-          >
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <use href="./icons.svg#settings" />
-            </svg>
-          </button>
         </div>
       </header>
 

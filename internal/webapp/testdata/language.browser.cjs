@@ -68,35 +68,68 @@ async function checkLanguage(page, baseURL) {
     (await page.locator("#auth-view").getAttribute("lang")) === "en",
     "English account forms are missing their language",
   );
-  await page.getByRole("button", { name: "Jouer hors ligne" }).click();
-  await page.locator("#game-view").waitFor({ state: "visible" });
 
+  async function checkHeader(width) {
+    const header = await page.locator(".site-header").evaluate((element) => {
+      const brand = element.querySelector(".brand").getBoundingClientRect();
+      const controls = element.querySelector(".header-actions").getBoundingClientRect();
+      const targets = [...element.querySelectorAll("a, button")].filter(
+        (target) => target.getClientRects().length,
+      );
+      return {
+        aligned: Math.abs(brand.top + brand.height / 2 - (controls.top + controls.height / 2)) < 1,
+        fits: targets.every((target) => {
+          const rect = target.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth;
+        }),
+      };
+    });
+    ensure(header.aligned && header.fits, `Header controls wrap or overflow at ${width}px`);
+  }
   async function choose(code) {
     await selector.click();
     await menu.locator(`button[value="${code}"]`).click();
   }
+  const headerWidths = [820, 601, 521, 520, 430, 375, 320];
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of headerWidths) {
+    await page.setViewportSize({ width, height: 900 });
+    await checkHeader(width);
+    ensure(
+      await page.locator("#guest-nav [data-view=signup]").isVisible(),
+      `Create account is hidden at ${width}px`,
+    );
+  }
+  await page.emulateMedia({ reducedMotion: null });
+  await page.getByRole("button", { name: "Jouer hors ligne" }).click();
+  await page.locator("#game-view").waitFor({ state: "visible" });
 
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 900 });
     for (const code of codes) {
       await choose(code);
+      await checkHeader(width);
       await selector.click();
       const layout = await menu.evaluate((menu) => {
         const trigger = document.querySelector("#language-setting");
         const triggerBounds = trigger.getBoundingClientRect();
+        const toolbarBounds = trigger.closest(".header-actions").getBoundingClientRect();
         const menuBounds = menu.getBoundingClientRect();
+        const compact =
+          getComputedStyle(trigger.closest(".language-selector")).position === "static";
         const selected = menu.querySelector('[aria-checked="true"]');
         const labelX = trigger.querySelector("bdi").getBoundingClientRect().left;
         const flagX = trigger.querySelector("svg").getBoundingClientRect().left;
         return {
-          aligned:
-            Math.abs(triggerBounds.left - menuBounds.left) < 1 &&
-            Math.abs(triggerBounds.right - menuBounds.right) < 1 &&
-            [...menu.querySelectorAll("button")].every(
-              (row) =>
-                Math.abs(row.querySelector("bdi").getBoundingClientRect().left - labelX) < 1 &&
-                Math.abs(row.querySelector("svg").getBoundingClientRect().left - flagX) < 1,
-            ),
+          aligned: compact
+            ? Math.abs(toolbarBounds.right - menuBounds.right) < 1
+            : Math.abs(triggerBounds.left - menuBounds.left) < 1 &&
+              Math.abs(triggerBounds.right - menuBounds.right) < 1 &&
+              [...menu.querySelectorAll("button")].every(
+                (row) =>
+                  Math.abs(row.querySelector("bdi").getBoundingClientRect().left - labelX) < 1 &&
+                  Math.abs(row.querySelector("svg").getBoundingClientRect().left - flagX) < 1,
+              ),
           fits: menuBounds.left >= 0 && menuBounds.right <= innerWidth,
           selected: selected?.value,
           flag: trigger.querySelector("use").getAttribute("href"),
