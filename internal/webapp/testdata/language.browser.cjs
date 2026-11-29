@@ -71,7 +71,7 @@ async function checkLanguage(page, baseURL) {
 
   async function checkHeader(width, allowToolbarWrap = false) {
     const header = await page.locator(".site-header").evaluate((element) => {
-      const brand = element.querySelector(".brand").getBoundingClientRect();
+      const brand = element.querySelector(".header-brand").getBoundingClientRect();
       const controls = element.querySelector(".header-actions").getBoundingClientRect();
       const targets = [...element.querySelectorAll("a, button")].filter(
         (target) => target.getClientRects().length,

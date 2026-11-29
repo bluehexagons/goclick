@@ -13,8 +13,11 @@ unavailable, keep the loaded tab open to play while disconnected.
   Each finger counts separately.
 - **Keyboard** — Focus **Click**, then press and release Space or Enter.
 - **Sound** — Effects start off. Use the speaker in the header to turn them on.
-  In **Options**, choose a sound profile, adjust the volume or room reverb, and
-  preview the sound without adding a click.
+  Pick a profile next to the speaker. **Options** also lets you adjust volume
+  and room reverb or preview a sound without adding a click.
+- **Immersion** — In **Options**, choose **Enter immersion mode** to play with
+  just the button scene visible. Select **Exit immersion** or press Escape to
+  restore the interface.
 - **Motion** — Choose **Auto** to follow your device's setting, **Reduced** for
   quieter visuals, or **Full** for the full animation.
 - **Language** — Choose from thirteen languages in the header. The game starts

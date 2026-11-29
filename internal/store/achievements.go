@@ -50,7 +50,7 @@ func (a *ClickAchievements) unlock() {
 // The IDs are part of the game API and are independent of display names.
 func (c Counters) EarnedBadgeIDs() []string {
 	p, a := c.Progress, c.Achievements
-	earned := make([]string, 0, 23)
+	earned := make([]string, 0, 24)
 	for _, badge := range [...]struct {
 		id  string
 		won bool
@@ -77,6 +77,7 @@ func (c Counters) EarnedBadgeIDs() []string {
 		{"hold-that-thought", c.ButtonAchievements&HoldThatThought != 0},
 		{"off-grid", c.ButtonAchievements&OffGrid != 0},
 		{"parallel-outlet", c.ButtonAchievements&bothSockets == bothSockets},
+		{"sound-check", c.SoundProfiles.count() >= 5},
 	} {
 		if badge.won {
 			earned = append(earned, badge.id)

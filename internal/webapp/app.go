@@ -442,6 +442,15 @@ func (a *App) increment(w http.ResponseWriter, r *http.Request) {
 	if slack == "1" {
 		earned |= store.SlackCordClick
 	}
+	var sound store.ClickSoundProfiles
+	if value := r.Header.Get("X-GoClick-Sound-Profile"); value != "" {
+		var valid bool
+		sound, valid = store.ParseClickSoundProfile(value)
+		if !valid {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid click sound profile"})
+			return
+		}
+	}
 	if ok, retry := a.limiter.allow("click:"+strconv.FormatInt(user.ID, 10), a.clicksPerMinute, time.Minute); !ok {
 		rateLimited(w, retry)
 		return
@@ -453,7 +462,7 @@ func (a *App) increment(w http.ResponseWriter, r *http.Request) {
 		rateLimitedReason(w, retry, "activity_cooldown", "Brief pause after sustained activity; try again shortly")
 		return
 	}
-	counters, err := a.store.IncrementWithButtonAchievements(r.Context(), user.ID, a.now(), earned)
+	counters, err := a.store.IncrementWithClickFeedback(r.Context(), user.ID, a.now(), earned, sound)
 	if err != nil {
 		a.internalError(w, r, "increment counters", err)
 		return
@@ -565,6 +574,7 @@ type entitiesResponse struct {
 	Achievements       *store.ClickAchievements `json:"achievements,omitempty"`
 	EarnedBadges       []string                 `json:"earned_badges"`
 	ButtonAchievements store.ButtonAchievements `json:"button_achievements"`
+	SoundProfiles      store.ClickSoundProfiles `json:"sound_profiles,omitempty"`
 }
 
 func entityResponse(counters store.Counters) entitiesResponse {
@@ -573,6 +583,7 @@ func entityResponse(counters store.Counters) entitiesResponse {
 		Achievements:       &counters.Achievements,
 		EarnedBadges:       counters.EarnedBadgeIDs(),
 		ButtonAchievements: counters.ButtonAchievements,
+		SoundProfiles:      counters.SoundProfiles,
 	}
 	if !counters.Exists {
 		return response

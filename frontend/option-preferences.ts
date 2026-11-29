@@ -15,14 +15,19 @@ export function bindOptionPreferences(
   const soundVolumeValue = $("#sound-volume-value");
   const soundReverbSetting = $<HTMLInputElement>("#sound-reverb");
   const soundProfileSetting = $<HTMLSelectElement>("#sound-profile");
+  const quickSoundControl = $("#quick-sound-control");
+  const quickSoundProfile = $<HTMLSelectElement>("#quick-sound-profile");
   const soundProfileDescription = $("#sound-profile-description");
   const soundPreview = $<HTMLButtonElement>("#preview-sound");
-  const profileOptions = soundProfiles.map((profile) => {
-    const option = document.createElement("option");
-    option.value = profile.id;
-    soundProfileSetting.append(option);
-    return { option, name: profile.name };
-  });
+  const profileSettings = [soundProfileSetting, quickSoundProfile];
+  const profileOptions = profileSettings.flatMap((select) =>
+    soundProfiles.map((profile) => {
+      const option = document.createElement("option");
+      option.value = profile.id;
+      select.append(option);
+      return { option, name: profile.name };
+    }),
+  );
   function paintSoundVolume(percent: number) {
     const text = formatPercent(percent / 100);
     soundVolumeValue.textContent = text;
@@ -36,6 +41,9 @@ export function bindOptionPreferences(
     soundToggle.setAttribute("aria-label", t("sound"));
     soundToggle.title = t(soundEnabled.checked ? "soundOn" : "soundOff");
     soundToggle.lang = currentLanguage();
+    quickSoundProfile.title = `${t("soundProfile")} · ${t(
+      soundProfiles.find((profile) => profile.id === quickSoundProfile.value)!.name,
+    )}`;
   }
   function updateSoundOptions() {
     const { sound: enabled, soundProfile, soundVolume, soundReverb } = gameSettings.value;
@@ -46,7 +54,9 @@ export function bindOptionPreferences(
     soundEnabled.checked = enabled;
     soundVolumeSetting.value = String(soundVolume);
     soundReverbSetting.checked = soundReverb;
-    soundProfileSetting.value = soundProfile;
+    for (const select of profileSettings) select.value = soundProfile;
+    if (!enabled && document.activeElement === quickSoundProfile) soundToggle.focus();
+    quickSoundControl.hidden = !enabled;
     soundPreview.disabled = !enabled;
     soundToggle.setAttribute("aria-pressed", String(enabled));
     paintSoundLabels();
@@ -93,10 +103,11 @@ export function bindOptionPreferences(
   soundReverbSetting.addEventListener("change", () => {
     saveOption({ soundReverb: soundReverbSetting.checked });
   });
-  soundProfileSetting.addEventListener("change", () => {
-    const profile = soundProfileSetting.value;
-    if (isSoundProfile(profile)) saveOption({ soundProfile: profile });
-  });
+  for (const select of profileSettings) {
+    select.addEventListener("change", () => {
+      if (isSoundProfile(select.value)) saveOption({ soundProfile: select.value });
+    });
+  }
   soundPreview.addEventListener("click", () => clickSound.preview());
   motionSetting.addEventListener("change", () => {
     const motion = motionSetting.value;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -68,6 +69,50 @@ func TestClickRejectsReplacedAccountBeforeConsumingAccountBudget(t *testing.T) {
 		t.Fatalf("click without header = %d: %s", response.StatusCode, readBody(t, response))
 	}
 	response.Body.Close()
+}
+
+func TestClickSoundAchievementCountsDistinctProfiles(t *testing.T) {
+	app, db, client, id := adminTestApp(t)
+	ctx := context.Background()
+	const url = "http://goclick.test/api/clicks"
+	for _, invalid := range []string{"unknown", "1", "classic, blip"} {
+		response := jsonRequest(t, client, "POST", url, nil, map[string]string{"X-GoClick-Sound-Profile": invalid})
+		if response.StatusCode != http.StatusBadRequest {
+			t.Fatalf("invalid profile %q = %d: %s", invalid, response.StatusCode, readBody(t, response))
+		}
+		response.Body.Close()
+	}
+	for i, profile := range []string{"", "classic", "classic", "blip", "clack", "clunk", "low-beep"} {
+		response := jsonRequest(t, client, "POST", url, nil, map[string]string{"X-GoClick-Sound-Profile": profile})
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("click %d = %d: %s", i, response.StatusCode, readBody(t, response))
+		}
+		var clicked entitiesResponse
+		decodeResponse(t, response, &clicked)
+		if clicked.ClickCount == nil || clicked.ClickCount.Count != int64(i+1) ||
+			slices.Contains(clicked.EarnedBadges, "sound-check") != (profile == "low-beep") {
+			t.Fatalf("click with profile %q: %+v", profile, clicked)
+		}
+	}
+	state, err := db.CurrentCounters(ctx, id)
+	if err != nil || state.SoundProfiles != 31 {
+		t.Fatalf("saved profiles = %d, %v", state.SoundProfiles, err)
+	}
+	user, err := db.UserByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := db.Backup(ctx, t.TempDir(), user.Username)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Restore(ctx, snapshot, t.TempDir(), user, app.now()); err != nil {
+		t.Fatal(err)
+	}
+	state, err = db.CurrentCounters(ctx, id)
+	if err != nil || state.SoundProfiles != 31 || !slices.Contains(state.EarnedBadgeIDs(), "sound-check") {
+		t.Fatalf("restored sound check = %+v, %v", state, err)
+	}
 }
 
 func TestCrossOriginProtection(t *testing.T) {

@@ -138,6 +138,9 @@ func validateBackup(ctx context.Context, db *sql.DB) (int, error) {
 	if version < 7 {
 		delete(expected, "click_achievements")
 	}
+	if version < 11 {
+		delete(expected, "click_sound_profiles")
+	}
 	switch {
 	case version < 8:
 		delete(expected, "button_achievements")
@@ -216,6 +219,9 @@ func validateBackup(ctx context.Context, db *sql.DB) (int, error) {
 	}
 	if version >= 8 {
 		checks = append(checks, `SELECT COUNT(*) FROM button_achievements WHERE typeof(earned)!='integer'`)
+	}
+	if version >= 11 {
+		checks = append(checks, `SELECT COUNT(*) FROM click_sound_profiles WHERE typeof(profiles)!='integer'`)
 	}
 	for _, query := range checks {
 		if err := db.QueryRowContext(ctx, query).Scan(&invalid); err != nil {
@@ -455,6 +461,12 @@ func (s *Store) Restore(ctx context.Context, path, recoveryDirectory string, act
 		if _, err := tx.ExecContext(ctx, `INSERT INTO main.button_achievements (user_id,earned)
 			SELECT user_id,earned FROM restore_source.button_achievements`); err != nil {
 			return result, fmt.Errorf("restore button achievements: %w", err)
+		}
+	}
+	if version >= 11 {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO main.click_sound_profiles (user_id,profiles)
+			SELECT user_id,profiles FROM restore_source.click_sound_profiles`); err != nil {
+			return result, fmt.Errorf("restore click sound profiles: %w", err)
 		}
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&result.Users); err != nil {

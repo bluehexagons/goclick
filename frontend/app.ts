@@ -7,6 +7,7 @@ import { localGame } from "./local-game.js";
 import { tactileButtons } from "./button.js";
 import { clickFeedback } from "./click-feedback.js";
 import { clickSound } from "./sound.js";
+import type { SoundProfile } from "./sound-design.js";
 import { bindOptionPreferences } from "./option-preferences.js";
 import { offlineWorkerReady } from "./offline-worker.js";
 import { statsShare } from "./share.js";
@@ -47,6 +48,8 @@ const views = {
 const loginForm = $<HTMLFormElement>("#login-form");
 const signupForm = $<HTMLFormElement>("#signup-form");
 const clickButton = $<HTMLButtonElement>("#click-button");
+const enterImmersion = $<HTMLButtonElement>("#enter-immersion");
+const leaveImmersion = $<HTMLButtonElement>("#leave-immersion");
 const guestClickButton = $<HTMLButtonElement>("#guest-click-button");
 const achievementsLink = $<HTMLAnchorElement>("#open-achievements");
 const playLink = $<HTMLAnchorElement>("#back-to-game");
@@ -200,6 +203,9 @@ function show(view: View) {
     viewAnimation?.cancel();
   }
   currentView = view;
+  enterImmersion.hidden = view !== "game";
+  if (view !== "game" && document.documentElement.dataset.immersion !== undefined)
+    setImmersion(false);
   const player = isPlayerView(view);
   if (changed) window.scrollTo(0, 0);
   views.loading.hidden = view !== "loading";
@@ -863,8 +869,9 @@ clickButton.addEventListener("click", async (event) => {
   if (currentView !== "game" || clickButton.disabled) return;
   paintButtonLanguage(buttonLanguage.click(performance.now(), currentLanguage()));
   const earned = tactileButtons.get(clickButton)?.clickAchievements ?? 0;
+  const sound = clickSound.activeProfile();
   if (localMode) {
-    await clickLocal(event, earned);
+    await clickLocal(event, earned, sound);
     return;
   }
   if (
@@ -898,6 +905,7 @@ clickButton.addEventListener("click", async (event) => {
       headers: {
         "X-GoClick-User-ID": user.id,
         ...(earned ? { "X-GoClick-Button-Achievements": String(earned) } : {}),
+        ...(sound ? { "X-GoClick-Sound-Profile": sound } : {}),
       },
     });
     if (generation !== clickGeneration) return;
@@ -1046,6 +1054,30 @@ $<HTMLButtonElement>("#options-button").addEventListener("click", () => {
   optionsDialog.scrollTop = 0;
 });
 $<HTMLButtonElement>("#close-options").addEventListener("click", () => optionsDialog.close());
+function setImmersion(enabled: boolean, restoreFocus = false) {
+  if (enabled) {
+    viewAnimation?.cancel();
+    optionsDialog.close();
+    document.documentElement.dataset.immersion = "";
+    leaveImmersion.hidden = false;
+    (clickButton.disabled ? leaveImmersion : clickButton).focus();
+    window.scrollTo(0, 0);
+  } else {
+    delete document.documentElement.dataset.immersion;
+    leaveImmersion.hidden = true;
+    if (restoreFocus) $<HTMLButtonElement>("#options-button").focus();
+  }
+}
+enterImmersion.addEventListener("click", () => {
+  if (currentView === "game") setImmersion(true);
+});
+leaveImmersion.addEventListener("click", () => setImmersion(false, true));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && document.documentElement.dataset.immersion !== undefined) {
+    event.preventDefault();
+    setImmersion(false, true);
+  }
+});
 function saveOption(patch: Parameters<typeof gameSettings.update>[0]) {
   try {
     gameSettings.update(patch);
@@ -1138,7 +1170,11 @@ $<HTMLButtonElement>("#leave-local").addEventListener("click", async () => {
     optionsDialog.showModal();
   }
 });
-async function clickLocal(event: Activation = { detail: 0, clientX: 0, clientY: 0 }, earned = 0) {
+async function clickLocal(
+  event: Activation = { detail: 0, clientX: 0, clientY: 0 },
+  earned = 0,
+  sound?: SoundProfile,
+) {
   if (!gameReady || localSaveReplacing || pendingClicks >= maxPendingClicks) return;
   const feedback = clickFeedback.start(clickButton, event, true),
     generation = clickGeneration,
@@ -1151,7 +1187,7 @@ async function clickLocal(event: Activation = { detail: 0, clientX: 0, clientY: 
   setConnection(null, "loading");
   try {
     // Save immediately; simulated ping affects only the visual acknowledgement.
-    const data = await localGame.change(() => localGame.increment(undefined, earned));
+    const data = await localGame.change(() => localGame.increment(undefined, earned, sound));
     if (generation !== clickGeneration) return;
     paintLastClick(true);
     renderCounters(data, false, true);

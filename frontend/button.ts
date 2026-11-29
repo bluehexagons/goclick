@@ -6,6 +6,7 @@ import {
   holdBeat,
   holdLighting,
   outletSockets,
+  outletScaleFor,
   plugTransitionDuration,
   powerDrainDuration,
   powerDrainLighting,
@@ -76,10 +77,12 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   let labelDirection = label.dir;
   let labelChangedAt: number | null = null;
   const power = stage.querySelector<SVGSVGElement>(".button-power");
+  const outletPicture = power?.querySelector<SVGGElement>(".power-outlet");
   const cords = power?.querySelectorAll<SVGPathElement>(".power-cord");
   const plug = power?.querySelector<SVGGElement>(".power-plug");
   const plugControl = stage.querySelector<HTMLButtonElement>(".plug-control");
   const outletControl = stage.querySelector<HTMLButtonElement>(".outlet-control");
+  const outletOverlay = stage.querySelector<SVGSVGElement>(".outlet-power-overlay");
   const plugEdge = stage.querySelector<SVGRectElement>(".plug-edge");
   const gameButton = button.id === "click-button";
   const thoughtStatus = gameButton ? stage.querySelector<HTMLElement>(".thought-status") : null;
@@ -97,6 +100,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   let booted = false;
   let outletTouch: { id: number; x: number; y: number } | null = null;
   let socket: OutletSocket = "bottom";
+  let outletScale = 1;
+  const socketY = (which: OutletSocket) => outletSockets[which] * outletScale;
   let docking: { socket: OutletSocket; x: number; y: number; angle: number } | null = null;
   let dockWhileParked = false;
   let dockTimer = 0;
@@ -237,8 +242,11 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     let next: typeof docking = null;
     if (cable) {
       const y = cable.startY;
-      const nearest = y < (outletSockets.top + outletSockets.bottom) / 2 ? "top" : "bottom";
-      if (Math.abs(cable.startX) <= 18 && Math.abs(y - outletSockets[nearest]) <= 14)
+      const nearest = y < 0 ? "top" : "bottom";
+      if (
+        Math.abs(cable.startX) <= 18 * outletScale &&
+        Math.abs(y - socketY(nearest)) <= 14 * outletScale
+      )
         next = { socket: nearest, x: cable.startX, y: cable.startY, angle: cable.plugAngle };
     }
     const previous = docking?.socket;
@@ -259,7 +267,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     if (next) {
       power.dataset.dock = next.socket;
       if (outletControl) outletControl.dataset.dock = next.socket;
-      particles.emit("dock", { x: 0, y: outletSockets[next.socket] });
+      particles.emit("dock", { x: 0, y: socketY(next.socket) });
       dockTimer = window.setTimeout(reconnectPlug, PLUG_DWELL_MS);
     } else {
       delete power.dataset.dock;
@@ -337,7 +345,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     plugPulls.reseat();
     if (outletControl) outletControl.disabled = false;
     const poweredOn = updatePower(time, PLUG_BOOT_DELAY_MS);
-    particles.emit("reconnect", { x: 0, y: outletSockets[nextSocket] });
+    particles.emit("reconnect", { x: 0, y: socketY(nextSocket) });
     clickSound.hardware("plug-in", {
       gesture,
       bootDelay: poweredOn ? PLUG_BOOT_DELAY_MS : undefined,
@@ -401,13 +409,27 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     if (labelProgress === 1) labelChangedAt = null;
     current.labelOpacity = 1 - 0.68 * (1 - labelProgress) ** 2;
     rig.style.setProperty("--label-opacity", current.labelOpacity.toFixed(3));
+    const width = button.offsetWidth;
+    if ((outletControl || outletPicture) && width > 0) {
+      const scale = outletScaleFor(width, outletControl ? 370 : 260);
+      if (scale !== outletScale) {
+        outletScale = scale;
+        stage.style.setProperty("--outlet-scale", String(scale));
+        outletPicture?.setAttribute("transform", `scale(${scale})`);
+        outletOverlay?.setAttribute(
+          "viewBox",
+          `${-30 * scale} ${-58 * scale} ${60 * scale} ${116 * scale}`,
+        );
+      }
+    }
     const cable =
       power && stage.clientWidth && stage.clientHeight
-        ? projectButtonPower(current, button.offsetWidth, plugState, {
+        ? projectButtonPower(current, width, plugState, {
             progress,
             looseBeforeDetach,
             hangAngle: plugSwing.angle,
-            socketY: outletControl ? outletSockets[socket] : 0,
+            socketY: outletControl ? socketY(socket) : 0,
+            hardwareScale: outletScale,
             slack: cordSlackAmount(time),
             seating: seating
               ? {

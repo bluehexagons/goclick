@@ -3,6 +3,9 @@ import { englishOptions, optionsTranslations } from "./option-messages.js";
 // Main game messages. Add the same keys to every locale; see docs/localization.md.
 export const english = {
   ...englishOptions,
+  enterImmersion: "Enter immersion mode",
+  leaveImmersion: "Exit immersion",
+  soundCheckGoal: "Save a click with each of {count} different sound profiles.",
   fortnightActivity: "Fortnight activity",
   chickenDinnerGoal:
     "Score {count} in Fortnight activity by saving a click on each of 14 consecutive UTC days.",
@@ -141,6 +144,9 @@ export type Messages = Record<MessageKey, string>;
 export const translations = {
   "zh-Hans": {
     ...optionsTranslations["zh-Hans"],
+    enterImmersion: "进入沉浸模式",
+    leaveImmersion: "退出沉浸模式",
+    soundCheckGoal: "分别使用 {count} 种不同音效保存点击。",
     fortnightActivity: "两周活跃度",
     chickenDinnerGoal: "按 UTC 日期连续 14 天每天保存一次点击，使两周活跃度达到 {count}。",
     outOf: "{count} / {total}",
@@ -268,6 +274,9 @@ export const translations = {
   },
   "zh-Hant": {
     ...optionsTranslations["zh-Hant"],
+    enterImmersion: "進入沉浸模式",
+    leaveImmersion: "離開沉浸模式",
+    soundCheckGoal: "分別使用 {count} 種不同音效儲存點擊。",
     fortnightActivity: "兩週活躍度",
     chickenDinnerGoal: "按 UTC 日期連續 14 天每天儲存一次點擊，使兩週活躍度達到 {count}。",
     outOf: "{count} / {total}",
@@ -396,6 +405,9 @@ export const translations = {
   },
   bn: {
     ...optionsTranslations["bn"],
+    enterImmersion: "ইমারশন মোড চালু করুন",
+    leaveImmersion: "ইমারশন মোড ছাড়ুন",
+    soundCheckGoal: "{count}টি ভিন্ন সাউন্ড প্রোফাইলের প্রতিটিতে একটি ক্লিক সেভ করুন।",
     fortnightActivity: "দুই সপ্তাহের সক্রিয়তা",
     chickenDinnerGoal:
       "টানা ১৪টি UTC দিনের প্রতিটিতে একটি ক্লিক সেভ করে দুই সপ্তাহের সক্রিয়তায় {count} পয়েন্ট পান।",
@@ -529,6 +541,9 @@ export const translations = {
   },
   es: {
     ...optionsTranslations["es"],
+    enterImmersion: "Entrar en modo inmersivo",
+    leaveImmersion: "Salir del modo inmersivo",
+    soundCheckGoal: "Guarda un clic con cada uno de {count} perfiles de sonido diferentes.",
     fortnightActivity: "Actividad de 14 días",
     chickenDinnerGoal:
       "Alcanza {count} en Actividad de 14 días guardando un clic al día durante 14 días consecutivos (UTC).",
@@ -670,6 +685,9 @@ export const translations = {
   },
   ar: {
     ...optionsTranslations["ar"],
+    enterImmersion: "الدخول إلى وضع الانغماس",
+    leaveImmersion: "الخروج من وضع الانغماس",
+    soundCheckGoal: "احفظ نقرة بكل نمط من {count} أنماط صوتية مختلفة.",
     fortnightActivity: "نشاط آخر أسبوعين",
     chickenDinnerGoal:
       "حقق {count} في نشاط آخر أسبوعين بحفظ نقرة كل يوم لمدة ١٤ يومًا متتاليًا بتوقيت UTC.",
@@ -802,6 +820,9 @@ export const translations = {
   },
   hi: {
     ...optionsTranslations["hi"],
+    enterImmersion: "इमर्शन मोड चालू करें",
+    leaveImmersion: "इमर्शन मोड से बाहर निकलें",
+    soundCheckGoal: "{count} अलग-अलग ध्वनि शैलियों में एक-एक क्लिक सेव करें।",
     fortnightActivity: "14 दिनों की गतिविधि",
     chickenDinnerGoal:
       "लगातार 14 UTC दिनों में हर दिन एक क्लिक सेव करके 14 दिनों की गतिविधि में {count} का स्कोर पाएँ।",
@@ -934,6 +955,9 @@ export const translations = {
   },
   id: {
     ...optionsTranslations["id"],
+    enterImmersion: "Masuk ke mode imersif",
+    leaveImmersion: "Keluar dari mode imersif",
+    soundCheckGoal: "Simpan satu klik dengan masing-masing dari {count} profil suara berbeda.",
     fortnightActivity: "Aktivitas dua pekan",
     chickenDinnerGoal:
       "Raih skor {count} di Aktivitas dua pekan dengan menyimpan satu klik setiap hari selama 14 hari berturut-turut (UTC).",
@@ -1073,6 +1097,9 @@ export const translations = {
   },
   "pt-BR": {
     ...optionsTranslations["pt-BR"],
+    enterImmersion: "Entrar no modo imersivo",
+    leaveImmersion: "Sair do modo imersivo",
+    soundCheckGoal: "Salve um clique com cada um de {count} perfis de som diferentes.",
     fortnightActivity: "Atividade de 14 dias",
     chickenDinnerGoal:
       "Faça {count} pontos na Atividade de 14 dias salvando um clique por dia por 14 dias consecutivos (UTC).",
@@ -1213,6 +1240,9 @@ export const translations = {
   },
   fr: {
     ...optionsTranslations["fr"],
+    enterImmersion: "Activer le mode immersif",
+    leaveImmersion: "Quitter le mode immersif",
+    soundCheckGoal: "Enregistrez un clic avec chacun de {count} profils sonores différents.",
     fortnightActivity: "Activité sur deux semaines",
     chickenDinnerGoal:
       "Atteignez {count} dans l’Activité sur deux semaines en enregistrant un clic chaque jour pendant 14 jours consécutifs (UTC).",
@@ -1354,6 +1384,9 @@ export const translations = {
   },
   ja: {
     ...optionsTranslations["ja"],
+    enterImmersion: "没入モードに入る",
+    leaveImmersion: "没入モードを終了",
+    soundCheckGoal: "異なる {count} 種類の効果音を使い、それぞれでクリックを保存してください。",
     fortnightActivity: "2週間のアクティビティ",
     chickenDinnerGoal:
       "UTCで14日間連続して毎日クリックを1回保存し、2週間のアクティビティで{count}点を獲得してください。",
@@ -1495,6 +1528,9 @@ export const translations = {
   },
   ru: {
     ...optionsTranslations["ru"],
+    enterImmersion: "Включить режим погружения",
+    leaveImmersion: "Выйти из режима погружения",
+    soundCheckGoal: "Сохраните по щелчку с каждым из {count} разных звуковых профилей.",
     fortnightActivity: "Активность за две недели",
     chickenDinnerGoal:
       "Наберите {count} в разделе «Активность за две недели», сохраняя по одному щелчку в день 14 дней подряд (UTC).",
@@ -1633,6 +1669,9 @@ export const translations = {
   },
   de: {
     ...optionsTranslations["de"],
+    enterImmersion: "Immersionsmodus starten",
+    leaveImmersion: "Immersionsmodus verlassen",
+    soundCheckGoal: "Speichere je einen Klick mit {count} verschiedenen Klangprofilen.",
     fortnightActivity: "Aktivität in zwei Wochen",
     chickenDinnerGoal:
       "Erreiche {count} bei der Aktivität in zwei Wochen, indem du an 14 aufeinanderfolgenden UTC-Tagen je einen Klick speicherst.",

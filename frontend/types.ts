@@ -70,6 +70,7 @@ export type Counters = Partial<Record<CounterKind, Counter | null>> & {
   achievements?: ClickAchievements;
   earned_badges?: string[];
   button_achievements?: number;
+  sound_profiles?: number;
 };
 export interface GameState {
   user: User;

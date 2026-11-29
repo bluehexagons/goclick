@@ -50,7 +50,8 @@ type Goal =
   | "reboundGoal"
   | "holdThatThoughtGoal"
   | "offGridGoal"
-  | "parallelOutletGoal";
+  | "parallelOutletGoal"
+  | "soundCheckGoal";
 
 const translatedRequirements = new Map<string, string>();
 function requirement(goal: Goal, target: number, language: Language) {
@@ -268,6 +269,15 @@ export function badgesFor(data: Counters, progress: ClickProgress, local: boolea
       2,
       sockets === 2,
       sockets === 2,
+    ),
+    badge(
+      "sound-check",
+      "hardware",
+      "Sound Check",
+      "Sound profiles.",
+      "soundCheckGoal",
+      countSetBits(data.sound_profiles ?? 0),
+      5,
     ),
   );
   const earned = badges.filter((entry) => entry.earned).length;

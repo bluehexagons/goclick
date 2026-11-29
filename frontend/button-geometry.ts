@@ -98,6 +98,8 @@ export type PlugState = "seated" | "loose" | "unplugged";
 // Socket centers relative to the center of the game outlet SVG.
 export const outletSockets = { top: -29, bottom: 29 };
 export type OutletSocket = keyof typeof outletSockets;
+export const outletScaleFor = (buttonWidth: number, fullWidth: number) =>
+  Math.min(1, Math.max(0.6, buttonWidth / fullWidth));
 export const plugTransitionDuration = { loose: 280, unplugged: 680 };
 export const powerDrainDuration = 920;
 
@@ -151,6 +153,7 @@ export function projectButtonPower(
     looseBeforeDetach = 1,
     hangAngle = 0,
     socketY = outletSockets.bottom,
+    hardwareScale = 1,
     slack = 0,
     seating,
   }: {
@@ -158,6 +161,7 @@ export function projectButtonPower(
     looseBeforeDetach?: number;
     hangAngle?: number;
     socketY?: number;
+    hardwareScale?: number;
     slack?: number;
     seating?: { x: number; y: number; angle: number; remaining: number };
   } = {},
@@ -200,7 +204,7 @@ export function projectButtonPower(
     const b = -foreshortening * towardX * towardY;
     const d = 1 - foreshortening * towardY * towardY;
     const depth = 8;
-    const reach = depth * Math.sin(tilt);
+    const reach = depth * hardwareScale * Math.sin(tilt);
     startX += reach * towardX;
     startY += reach * towardY;
     let rotation = "";
@@ -243,7 +247,7 @@ export function projectButtonPower(
   const stretch = Math.max(0.55, 1 / Math.sqrt(Math.max(1, distance / length)));
   const thickness = stretch + (1 - stretch) * (hanging + (1 - hanging) * slack);
   return {
-    plugTransform,
+    plugTransform: hardwareScale === 1 ? plugTransform : `${plugTransform} scale(${hardwareScale})`,
     plugEdgeTransform,
     plugAngle,
     startX,

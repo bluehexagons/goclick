@@ -16,13 +16,22 @@ const {
   utcReset,
 } = load("progress");
 
-for (const { name, clicks, progress, achievements, buttonAchievements, earned } of badgeFixtures) {
+for (const {
+  name,
+  clicks,
+  progress,
+  achievements,
+  buttonAchievements,
+  soundProfiles,
+  earned,
+} of badgeFixtures) {
   test(`offline badge unlocks: ${name}`, () => {
     const badges = badgesFor(
       {
         click_count: { count: clicks ?? 0 },
         achievements: { ...emptyClickAchievements, ...achievements },
         button_achievements: buttonAchievements,
+        sound_profiles: soundProfiles,
       },
       { ...emptyProgress, ...progress },
       true,

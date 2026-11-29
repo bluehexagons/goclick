@@ -272,6 +272,16 @@ document.addEventListener("visibilitychange", () => {
 });
 
 export const clickSound = {
+  activeProfile() {
+    if (
+      enabled &&
+      powered &&
+      volume > 0 &&
+      !document.hidden &&
+      typeof window.AudioContext === "function"
+    )
+      return profile;
+  },
   play(kind: SoundCue) {
     if (!powered) return;
     if (kind === "hold") {

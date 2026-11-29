@@ -32,6 +32,9 @@ func allSchemaTables(version int) []schemaTable {
 	if version >= 8 {
 		tables = append(tables, buttonAchievementSchemaTable)
 	}
+	if version >= 11 {
+		tables = append(tables, soundProfileSchemaTable)
+	}
 	return tables
 }
 

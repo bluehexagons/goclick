@@ -112,6 +112,18 @@ test("concurrent local clicks reread the slot inside the browser lock", async ()
   assert.equal(game.read().click_count.count, 40);
 });
 
+test("local sound progress counts distinct saved profiles and round-trips through export", async () => {
+  const { game } = harness();
+  const click = (profile) => game.change(() => game.increment(undefined, 0, profile));
+  await Promise.all(["clack", "classic", undefined, "classic", "clunk", "blip"].map(click));
+  assert.equal(game.read().sound_profiles, 15);
+  await click("soft-chime");
+  const saved = game.decode(game.encode(game.read()));
+  assert.equal(saved.click_count.count, 7);
+  assert.equal(saved.sound_profiles, 47);
+  assert.throws(() => game.validate({ ...saved, sound_profiles: 64 }), /sound profile progress/);
+});
+
 test("counter overflow is rejected before changing the local save", () => {
   const { game, storage } = harness();
   game.replace({ click_count: { count: Number.MAX_SAFE_INTEGER } });

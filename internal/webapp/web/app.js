@@ -233,6 +233,18 @@
   function isSoundProfile(value) {
     return soundProfiles.some((profile2) => profile2.id === value);
   }
+  var profileBits = {
+    classic: 1,
+    blip: 2,
+    clack: 4,
+    clunk: 8,
+    "low-beep": 16,
+    "soft-chime": 32
+  };
+  var soundProfileMask = Object.values(profileBits).reduce((mask, bit) => mask | bit, 0);
+  function soundProfileBit(profile2) {
+    return profile2 ? profileBits[profile2] : 0;
+  }
   function whiteNoise(random) {
     return random() * 2 - 1;
   }
@@ -794,6 +806,12 @@
           throw new Error("Invalid local button achievements.");
         if (hardware) result.button_achievements = hardware;
       }
+      const sounds = counters.sound_profiles;
+      if (sounds !== void 0) {
+        if (!nonnegativeInteger(sounds) || sounds > soundProfileMask)
+          throw new Error("Invalid local sound profile progress.");
+        if (sounds) result.sound_profiles = sounds;
+      }
       return result;
     }
     function validateProgress(value, last, daily) {
@@ -882,7 +900,7 @@
       const date = new Date(time);
       return index === 1 ? utcDay(date.getTime()) : index === 2 ? date.getUTCFullYear() * 12 + date.getUTCMonth() : date.getUTCFullYear();
     }
-    function increment(now = /* @__PURE__ */ new Date(), earned = 0) {
+    function increment(now = /* @__PURE__ */ new Date(), earned = 0, sound) {
       const counters = read();
       const previous = counters.click_count?.modified_time;
       const time = previous && Date.parse(previous) > now.getTime() ? previous : now.toISOString();
@@ -903,6 +921,7 @@
       );
       counters.achievements = advanceAchievements(counters.achievements, previous, time);
       if (earned) counters.button_achievements = (counters.button_achievements ?? 0) | earned;
+      if (sound) counters.sound_profiles = (counters.sound_profiles ?? 0) | soundProfileBit(sound);
       return write(counters);
     }
     function recordButtonAchievement2(interaction) {
@@ -1061,6 +1080,7 @@
     };
   }
   var outletSockets = { top: -29, bottom: 29 };
+  var outletScaleFor = (buttonWidth, fullWidth) => Math.min(1, Math.max(0.6, buttonWidth / fullWidth));
   var plugTransitionDuration = { loose: 280, unplugged: 680 };
   var powerDrainDuration = 920;
   var hangingCordLength = (buttonWidth) => buttonWidth * 0.24 + 48;
@@ -1101,6 +1121,7 @@
     looseBeforeDetach = 1,
     hangAngle = 0,
     socketY = outletSockets.bottom,
+    hardwareScale = 1,
     slack = 0,
     seating
   } = {}) {
@@ -1135,7 +1156,7 @@
       const b = -foreshortening * towardX * towardY;
       const d = 1 - foreshortening * towardY * towardY;
       const depth = 8;
-      const reach = depth * Math.sin(tilt);
+      const reach = depth * hardwareScale * Math.sin(tilt);
       startX += reach * towardX;
       startY += reach * towardY;
       let rotation = "";
@@ -1170,7 +1191,7 @@
     const stretch = Math.max(0.55, 1 / Math.sqrt(Math.max(1, distance / length)));
     const thickness = stretch + (1 - stretch) * (hanging + (1 - hanging) * slack);
     return {
-      plugTransform,
+      plugTransform: hardwareScale === 1 ? plugTransform : `${plugTransform} scale(${hardwareScale})`,
       plugEdgeTransform,
       plugAngle,
       startX,
@@ -2249,6 +2270,10 @@
     if (document.hidden) suspend();
   });
   var clickSound = {
+    activeProfile() {
+      if (enabled && powered && volume > 0 && !document.hidden && typeof window.AudioContext === "function")
+        return profile;
+    },
     play(kind) {
       if (!powered) return;
       if (kind === "hold") {
@@ -3163,6 +3188,9 @@
   // frontend/messages.ts
   var english = {
     ...englishOptions,
+    enterImmersion: "Enter immersion mode",
+    leaveImmersion: "Exit immersion",
+    soundCheckGoal: "Save a click with each of {count} different sound profiles.",
     fortnightActivity: "Fortnight activity",
     chickenDinnerGoal: "Score {count} in Fortnight activity by saving a click on each of 14 consecutive UTC days.",
     outOf: "{count} / {total}",
@@ -3289,6 +3317,9 @@
   var translations = {
     "zh-Hans": {
       ...optionsTranslations["zh-Hans"],
+      enterImmersion: "\u8FDB\u5165\u6C89\u6D78\u6A21\u5F0F",
+      leaveImmersion: "\u9000\u51FA\u6C89\u6D78\u6A21\u5F0F",
+      soundCheckGoal: "\u5206\u522B\u4F7F\u7528 {count} \u79CD\u4E0D\u540C\u97F3\u6548\u4FDD\u5B58\u70B9\u51FB\u3002",
       fortnightActivity: "\u4E24\u5468\u6D3B\u8DC3\u5EA6",
       chickenDinnerGoal: "\u6309 UTC \u65E5\u671F\u8FDE\u7EED 14 \u5929\u6BCF\u5929\u4FDD\u5B58\u4E00\u6B21\u70B9\u51FB\uFF0C\u4F7F\u4E24\u5468\u6D3B\u8DC3\u5EA6\u8FBE\u5230 {count}\u3002",
       outOf: "{count} / {total}",
@@ -3414,6 +3445,9 @@
     },
     "zh-Hant": {
       ...optionsTranslations["zh-Hant"],
+      enterImmersion: "\u9032\u5165\u6C89\u6D78\u6A21\u5F0F",
+      leaveImmersion: "\u96E2\u958B\u6C89\u6D78\u6A21\u5F0F",
+      soundCheckGoal: "\u5206\u5225\u4F7F\u7528 {count} \u7A2E\u4E0D\u540C\u97F3\u6548\u5132\u5B58\u9EDE\u64CA\u3002",
       fortnightActivity: "\u5169\u9031\u6D3B\u8E8D\u5EA6",
       chickenDinnerGoal: "\u6309 UTC \u65E5\u671F\u9023\u7E8C 14 \u5929\u6BCF\u5929\u5132\u5B58\u4E00\u6B21\u9EDE\u64CA\uFF0C\u4F7F\u5169\u9031\u6D3B\u8E8D\u5EA6\u9054\u5230 {count}\u3002",
       outOf: "{count} / {total}",
@@ -3539,6 +3573,9 @@
     },
     bn: {
       ...optionsTranslations["bn"],
+      enterImmersion: "\u0987\u09AE\u09BE\u09B0\u09B6\u09A8 \u09AE\u09CB\u09A1 \u099A\u09BE\u09B2\u09C1 \u0995\u09B0\u09C1\u09A8",
+      leaveImmersion: "\u0987\u09AE\u09BE\u09B0\u09B6\u09A8 \u09AE\u09CB\u09A1 \u099B\u09BE\u09A1\u09BC\u09C1\u09A8",
+      soundCheckGoal: "{count}\u099F\u09BF \u09AD\u09BF\u09A8\u09CD\u09A8 \u09B8\u09BE\u0989\u09A8\u09CD\u09A1 \u09AA\u09CD\u09B0\u09CB\u09AB\u09BE\u0987\u09B2\u09C7\u09B0 \u09AA\u09CD\u09B0\u09A4\u09BF\u099F\u09BF\u09A4\u09C7 \u098F\u0995\u099F\u09BF \u0995\u09CD\u09B2\u09BF\u0995 \u09B8\u09C7\u09AD \u0995\u09B0\u09C1\u09A8\u0964",
       fortnightActivity: "\u09A6\u09C1\u0987 \u09B8\u09AA\u09CD\u09A4\u09BE\u09B9\u09C7\u09B0 \u09B8\u0995\u09CD\u09B0\u09BF\u09AF\u09BC\u09A4\u09BE",
       chickenDinnerGoal: "\u099F\u09BE\u09A8\u09BE \u09E7\u09EA\u099F\u09BF UTC \u09A6\u09BF\u09A8\u09C7\u09B0 \u09AA\u09CD\u09B0\u09A4\u09BF\u099F\u09BF\u09A4\u09C7 \u098F\u0995\u099F\u09BF \u0995\u09CD\u09B2\u09BF\u0995 \u09B8\u09C7\u09AD \u0995\u09B0\u09C7 \u09A6\u09C1\u0987 \u09B8\u09AA\u09CD\u09A4\u09BE\u09B9\u09C7\u09B0 \u09B8\u0995\u09CD\u09B0\u09BF\u09AF\u09BC\u09A4\u09BE\u09AF\u09BC {count} \u09AA\u09AF\u09BC\u09C7\u09A8\u09CD\u099F \u09AA\u09BE\u09A8\u0964",
       outOf: "{count} / {total}",
@@ -3664,6 +3701,9 @@
     },
     es: {
       ...optionsTranslations["es"],
+      enterImmersion: "Entrar en modo inmersivo",
+      leaveImmersion: "Salir del modo inmersivo",
+      soundCheckGoal: "Guarda un clic con cada uno de {count} perfiles de sonido diferentes.",
       fortnightActivity: "Actividad de 14 d\xEDas",
       chickenDinnerGoal: "Alcanza {count} en Actividad de 14 d\xEDas guardando un clic al d\xEDa durante 14 d\xEDas consecutivos (UTC).",
       outOf: "{count} / {total}",
@@ -3789,6 +3829,9 @@
     },
     ar: {
       ...optionsTranslations["ar"],
+      enterImmersion: "\u0627\u0644\u062F\u062E\u0648\u0644 \u0625\u0644\u0649 \u0648\u0636\u0639 \u0627\u0644\u0627\u0646\u063A\u0645\u0627\u0633",
+      leaveImmersion: "\u0627\u0644\u062E\u0631\u0648\u062C \u0645\u0646 \u0648\u0636\u0639 \u0627\u0644\u0627\u0646\u063A\u0645\u0627\u0633",
+      soundCheckGoal: "\u0627\u062D\u0641\u0638 \u0646\u0642\u0631\u0629 \u0628\u0643\u0644 \u0646\u0645\u0637 \u0645\u0646 {count} \u0623\u0646\u0645\u0627\u0637 \u0635\u0648\u062A\u064A\u0629 \u0645\u062E\u062A\u0644\u0641\u0629.",
       fortnightActivity: "\u0646\u0634\u0627\u0637 \u0622\u062E\u0631 \u0623\u0633\u0628\u0648\u0639\u064A\u0646",
       chickenDinnerGoal: "\u062D\u0642\u0642 {count} \u0641\u064A \u0646\u0634\u0627\u0637 \u0622\u062E\u0631 \u0623\u0633\u0628\u0648\u0639\u064A\u0646 \u0628\u062D\u0641\u0638 \u0646\u0642\u0631\u0629 \u0643\u0644 \u064A\u0648\u0645 \u0644\u0645\u062F\u0629 \u0661\u0664 \u064A\u0648\u0645\u064B\u0627 \u0645\u062A\u062A\u0627\u0644\u064A\u064B\u0627 \u0628\u062A\u0648\u0642\u064A\u062A UTC.",
       outOf: "{count} \u0645\u0646 {total}",
@@ -3914,6 +3957,9 @@
     },
     hi: {
       ...optionsTranslations["hi"],
+      enterImmersion: "\u0907\u092E\u0930\u094D\u0936\u0928 \u092E\u094B\u0921 \u091A\u093E\u0932\u0942 \u0915\u0930\u0947\u0902",
+      leaveImmersion: "\u0907\u092E\u0930\u094D\u0936\u0928 \u092E\u094B\u0921 \u0938\u0947 \u092C\u093E\u0939\u0930 \u0928\u093F\u0915\u0932\u0947\u0902",
+      soundCheckGoal: "{count} \u0905\u0932\u0917-\u0905\u0932\u0917 \u0927\u094D\u0935\u0928\u093F \u0936\u0948\u0932\u093F\u092F\u094B\u0902 \u092E\u0947\u0902 \u090F\u0915-\u090F\u0915 \u0915\u094D\u0932\u093F\u0915 \u0938\u0947\u0935 \u0915\u0930\u0947\u0902\u0964",
       fortnightActivity: "14 \u0926\u093F\u0928\u094B\u0902 \u0915\u0940 \u0917\u0924\u093F\u0935\u093F\u0927\u093F",
       chickenDinnerGoal: "\u0932\u0917\u093E\u0924\u093E\u0930 14 UTC \u0926\u093F\u0928\u094B\u0902 \u092E\u0947\u0902 \u0939\u0930 \u0926\u093F\u0928 \u090F\u0915 \u0915\u094D\u0932\u093F\u0915 \u0938\u0947\u0935 \u0915\u0930\u0915\u0947 14 \u0926\u093F\u0928\u094B\u0902 \u0915\u0940 \u0917\u0924\u093F\u0935\u093F\u0927\u093F \u092E\u0947\u0902 {count} \u0915\u093E \u0938\u094D\u0915\u094B\u0930 \u092A\u093E\u090F\u0901\u0964",
       outOf: "{count} / {total}",
@@ -4039,6 +4085,9 @@
     },
     id: {
       ...optionsTranslations["id"],
+      enterImmersion: "Masuk ke mode imersif",
+      leaveImmersion: "Keluar dari mode imersif",
+      soundCheckGoal: "Simpan satu klik dengan masing-masing dari {count} profil suara berbeda.",
       fortnightActivity: "Aktivitas dua pekan",
       chickenDinnerGoal: "Raih skor {count} di Aktivitas dua pekan dengan menyimpan satu klik setiap hari selama 14 hari berturut-turut (UTC).",
       outOf: "{count} / {total}",
@@ -4164,6 +4213,9 @@
     },
     "pt-BR": {
       ...optionsTranslations["pt-BR"],
+      enterImmersion: "Entrar no modo imersivo",
+      leaveImmersion: "Sair do modo imersivo",
+      soundCheckGoal: "Salve um clique com cada um de {count} perfis de som diferentes.",
       fortnightActivity: "Atividade de 14 dias",
       chickenDinnerGoal: "Fa\xE7a {count} pontos na Atividade de 14 dias salvando um clique por dia por 14 dias consecutivos (UTC).",
       outOf: "{count} / {total}",
@@ -4289,6 +4341,9 @@
     },
     fr: {
       ...optionsTranslations["fr"],
+      enterImmersion: "Activer le mode immersif",
+      leaveImmersion: "Quitter le mode immersif",
+      soundCheckGoal: "Enregistrez un clic avec chacun de {count} profils sonores diff\xE9rents.",
       fortnightActivity: "Activit\xE9 sur deux semaines",
       chickenDinnerGoal: "Atteignez {count} dans l\u2019Activit\xE9 sur deux semaines en enregistrant un clic chaque jour pendant 14 jours cons\xE9cutifs (UTC).",
       outOf: "{count} / {total}",
@@ -4414,6 +4469,9 @@
     },
     ja: {
       ...optionsTranslations["ja"],
+      enterImmersion: "\u6CA1\u5165\u30E2\u30FC\u30C9\u306B\u5165\u308B",
+      leaveImmersion: "\u6CA1\u5165\u30E2\u30FC\u30C9\u3092\u7D42\u4E86",
+      soundCheckGoal: "\u7570\u306A\u308B {count} \u7A2E\u985E\u306E\u52B9\u679C\u97F3\u3092\u4F7F\u3044\u3001\u305D\u308C\u305E\u308C\u3067\u30AF\u30EA\u30C3\u30AF\u3092\u4FDD\u5B58\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
       fortnightActivity: "2\u9031\u9593\u306E\u30A2\u30AF\u30C6\u30A3\u30D3\u30C6\u30A3",
       chickenDinnerGoal: "UTC\u306714\u65E5\u9593\u9023\u7D9A\u3057\u3066\u6BCE\u65E5\u30AF\u30EA\u30C3\u30AF\u30921\u56DE\u4FDD\u5B58\u3057\u30012\u9031\u9593\u306E\u30A2\u30AF\u30C6\u30A3\u30D3\u30C6\u30A3\u3067{count}\u70B9\u3092\u7372\u5F97\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
       outOf: "{count} / {total}",
@@ -4539,6 +4597,9 @@
     },
     ru: {
       ...optionsTranslations["ru"],
+      enterImmersion: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0440\u0435\u0436\u0438\u043C \u043F\u043E\u0433\u0440\u0443\u0436\u0435\u043D\u0438\u044F",
+      leaveImmersion: "\u0412\u044B\u0439\u0442\u0438 \u0438\u0437 \u0440\u0435\u0436\u0438\u043C\u0430 \u043F\u043E\u0433\u0440\u0443\u0436\u0435\u043D\u0438\u044F",
+      soundCheckGoal: "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u0435 \u043F\u043E \u0449\u0435\u043B\u0447\u043A\u0443 \u0441 \u043A\u0430\u0436\u0434\u044B\u043C \u0438\u0437 {count} \u0440\u0430\u0437\u043D\u044B\u0445 \u0437\u0432\u0443\u043A\u043E\u0432\u044B\u0445 \u043F\u0440\u043E\u0444\u0438\u043B\u0435\u0439.",
       fortnightActivity: "\u0410\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u044C \u0437\u0430 \u0434\u0432\u0435 \u043D\u0435\u0434\u0435\u043B\u0438",
       chickenDinnerGoal: "\u041D\u0430\u0431\u0435\u0440\u0438\u0442\u0435 {count} \u0432 \u0440\u0430\u0437\u0434\u0435\u043B\u0435 \xAB\u0410\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u044C \u0437\u0430 \u0434\u0432\u0435 \u043D\u0435\u0434\u0435\u043B\u0438\xBB, \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044F \u043F\u043E \u043E\u0434\u043D\u043E\u043C\u0443 \u0449\u0435\u043B\u0447\u043A\u0443 \u0432 \u0434\u0435\u043D\u044C 14 \u0434\u043D\u0435\u0439 \u043F\u043E\u0434\u0440\u044F\u0434 (UTC).",
       outOf: "{count} / {total}",
@@ -4664,6 +4725,9 @@
     },
     de: {
       ...optionsTranslations["de"],
+      enterImmersion: "Immersionsmodus starten",
+      leaveImmersion: "Immersionsmodus verlassen",
+      soundCheckGoal: "Speichere je einen Klick mit {count} verschiedenen Klangprofilen.",
       fortnightActivity: "Aktivit\xE4t in zwei Wochen",
       chickenDinnerGoal: "Erreiche {count} bei der Aktivit\xE4t in zwei Wochen, indem du an 14 aufeinanderfolgenden UTC-Tagen je einen Klick speicherst.",
       outOf: "{count} / {total}",
@@ -5006,8 +5070,8 @@
       let next = null;
       if (cable) {
         const y = cable.startY;
-        const nearest = y < (outletSockets.top + outletSockets.bottom) / 2 ? "top" : "bottom";
-        if (Math.abs(cable.startX) <= 18 && Math.abs(y - outletSockets[nearest]) <= 14)
+        const nearest = y < 0 ? "top" : "bottom";
+        if (Math.abs(cable.startX) <= 18 * outletScale && Math.abs(y - socketY(nearest)) <= 14 * outletScale)
           next = { socket: nearest, x: cable.startX, y: cable.startY, angle: cable.plugAngle };
       }
       const previous = docking?.socket;
@@ -5028,7 +5092,7 @@
       if (next) {
         power.dataset.dock = next.socket;
         if (outletControl) outletControl.dataset.dock = next.socket;
-        particles.emit("dock", { x: 0, y: outletSockets[next.socket] });
+        particles.emit("dock", { x: 0, y: socketY(next.socket) });
         dockTimer = window.setTimeout(reconnectPlug2, PLUG_DWELL_MS);
       } else {
         delete power.dataset.dock;
@@ -5085,7 +5149,7 @@
       plugPulls.reseat();
       if (outletControl) outletControl.disabled = false;
       const poweredOn = updatePower2(time, PLUG_BOOT_DELAY_MS);
-      particles.emit("reconnect", { x: 0, y: outletSockets[nextSocket] });
+      particles.emit("reconnect", { x: 0, y: socketY(nextSocket) });
       clickSound.hardware("plug-in", {
         gesture,
         bootDelay: poweredOn ? PLUG_BOOT_DELAY_MS : void 0
@@ -5136,11 +5200,25 @@
       if (labelProgress === 1) labelChangedAt = null;
       current.labelOpacity = 1 - 0.68 * (1 - labelProgress) ** 2;
       rig.style.setProperty("--label-opacity", current.labelOpacity.toFixed(3));
-      const cable = power && stage.clientWidth && stage.clientHeight ? projectButtonPower(current, button.offsetWidth, plugState, {
+      const width = button.offsetWidth;
+      if ((outletControl || outletPicture) && width > 0) {
+        const scale = outletScaleFor(width, outletControl ? 370 : 260);
+        if (scale !== outletScale) {
+          outletScale = scale;
+          stage.style.setProperty("--outlet-scale", String(scale));
+          outletPicture?.setAttribute("transform", `scale(${scale})`);
+          outletOverlay?.setAttribute(
+            "viewBox",
+            `${-30 * scale} ${-58 * scale} ${60 * scale} ${116 * scale}`
+          );
+        }
+      }
+      const cable = power && stage.clientWidth && stage.clientHeight ? projectButtonPower(current, width, plugState, {
         progress,
         looseBeforeDetach,
         hangAngle: plugSwing.angle,
-        socketY: outletControl ? outletSockets[socket] : 0,
+        socketY: outletControl ? socketY(socket) : 0,
+        hardwareScale: outletScale,
         slack: cordSlackAmount2(time),
         seating: seating ? {
           ...seating,
@@ -5763,10 +5841,12 @@
     let labelDirection = label.dir;
     let labelChangedAt = null;
     const power = stage.querySelector(".button-power");
+    const outletPicture = power?.querySelector(".power-outlet");
     const cords = power?.querySelectorAll(".power-cord");
     const plug = power?.querySelector(".power-plug");
     const plugControl = stage.querySelector(".plug-control");
     const outletControl = stage.querySelector(".outlet-control");
+    const outletOverlay = stage.querySelector(".outlet-power-overlay");
     const plugEdge = stage.querySelector(".plug-edge");
     const gameButton = button.id === "click-button";
     const thoughtStatus = gameButton ? stage.querySelector(".thought-status") : null;
@@ -5784,6 +5864,8 @@
     let booted = false;
     let outletTouch = null;
     let socket = "bottom";
+    let outletScale = 1;
+    const socketY = (which) => outletSockets[which] * outletScale;
     let docking = null;
     let dockWhileParked = false;
     let dockTimer = 0;
@@ -6344,14 +6426,19 @@
     const soundVolumeValue = required("#sound-volume-value");
     const soundReverbSetting = required("#sound-reverb");
     const soundProfileSetting = required("#sound-profile");
+    const quickSoundControl = required("#quick-sound-control");
+    const quickSoundProfile = required("#quick-sound-profile");
     const soundProfileDescription = required("#sound-profile-description");
     const soundPreview = required("#preview-sound");
-    const profileOptions = soundProfiles.map((profile2) => {
-      const option = document.createElement("option");
-      option.value = profile2.id;
-      soundProfileSetting.append(option);
-      return { option, name: profile2.name };
-    });
+    const profileSettings = [soundProfileSetting, quickSoundProfile];
+    const profileOptions = profileSettings.flatMap(
+      (select) => soundProfiles.map((profile2) => {
+        const option = document.createElement("option");
+        option.value = profile2.id;
+        select.append(option);
+        return { option, name: profile2.name };
+      })
+    );
     function paintSoundVolume(percent) {
       const text = formatPercent(percent / 100);
       soundVolumeValue.textContent = text;
@@ -6365,6 +6452,9 @@
       soundToggle.setAttribute("aria-label", message2("sound"));
       soundToggle.title = message2(soundEnabled.checked ? "soundOn" : "soundOff");
       soundToggle.lang = currentLanguage();
+      quickSoundProfile.title = `${message2("soundProfile")} \xB7 ${message2(
+        soundProfiles.find((profile2) => profile2.id === quickSoundProfile.value).name
+      )}`;
     }
     function updateSoundOptions() {
       const { sound: enabled2, soundProfile, soundVolume, soundReverb } = gameSettings.value;
@@ -6375,7 +6465,9 @@
       soundEnabled.checked = enabled2;
       soundVolumeSetting.value = String(soundVolume);
       soundReverbSetting.checked = soundReverb;
-      soundProfileSetting.value = soundProfile;
+      for (const select of profileSettings) select.value = soundProfile;
+      if (!enabled2 && document.activeElement === quickSoundProfile) soundToggle.focus();
+      quickSoundControl.hidden = !enabled2;
       soundPreview.disabled = !enabled2;
       soundToggle.setAttribute("aria-pressed", String(enabled2));
       paintSoundLabels();
@@ -6417,10 +6509,11 @@
     soundReverbSetting.addEventListener("change", () => {
       saveOption2({ soundReverb: soundReverbSetting.checked });
     });
-    soundProfileSetting.addEventListener("change", () => {
-      const profile2 = soundProfileSetting.value;
-      if (isSoundProfile(profile2)) saveOption2({ soundProfile: profile2 });
-    });
+    for (const select of profileSettings) {
+      select.addEventListener("change", () => {
+        if (isSoundProfile(select.value)) saveOption2({ soundProfile: select.value });
+      });
+    }
     soundPreview.addEventListener("click", () => clickSound.preview());
     motionSetting.addEventListener("change", () => {
       const motion2 = motionSetting.value;
@@ -6933,6 +7026,15 @@
         2,
         sockets === 2,
         sockets === 2
+      ),
+      badge(
+        "sound-check",
+        "hardware",
+        "Sound Check",
+        "Sound profiles.",
+        "soundCheckGoal",
+        countSetBits(data.sound_profiles ?? 0),
+        5
       )
     );
     const earned = badges2.filter((entry) => entry.earned).length;
@@ -7242,6 +7344,8 @@
   var loginForm = required("#login-form");
   var signupForm = required("#signup-form");
   var clickButton = required("#click-button");
+  var enterImmersion = required("#enter-immersion");
+  var leaveImmersion = required("#leave-immersion");
   var guestClickButton = required("#guest-click-button");
   var achievementsLink = required("#open-achievements");
   var playLink = required("#back-to-game");
@@ -7372,6 +7476,9 @@
       viewAnimation?.cancel();
     }
     currentView = view;
+    enterImmersion.hidden = view !== "game";
+    if (view !== "game" && document.documentElement.dataset.immersion !== void 0)
+      setImmersion(false);
     const player = isPlayerView(view);
     if (changed) window.scrollTo(0, 0);
     views.loading.hidden = view !== "loading";
@@ -7944,8 +8051,9 @@
     if (currentView !== "game" || clickButton.disabled) return;
     paintButtonLanguage(buttonLanguage.click(performance.now(), currentLanguage()));
     const earned = tactileButtons.get(clickButton)?.clickAchievements ?? 0;
+    const sound = clickSound.activeProfile();
     if (localMode) {
-      await clickLocal(event, earned);
+      await clickLocal(event, earned, sound);
       return;
     }
     if (!user || !gameReady || offline && !localMode || signingOut || authenticating || pendingClicks >= maxPendingClicks)
@@ -7971,7 +8079,8 @@
         method: "POST",
         headers: {
           "X-GoClick-User-ID": user.id,
-          ...earned ? { "X-GoClick-Button-Achievements": String(earned) } : {}
+          ...earned ? { "X-GoClick-Button-Achievements": String(earned) } : {},
+          ...sound ? { "X-GoClick-Sound-Profile": sound } : {}
         }
       });
       if (generation !== clickGeneration) return;
@@ -8113,6 +8222,30 @@
     optionsDialog.scrollTop = 0;
   });
   required("#close-options").addEventListener("click", () => optionsDialog.close());
+  function setImmersion(enabled2, restoreFocus = false) {
+    if (enabled2) {
+      viewAnimation?.cancel();
+      optionsDialog.close();
+      document.documentElement.dataset.immersion = "";
+      leaveImmersion.hidden = false;
+      (clickButton.disabled ? leaveImmersion : clickButton).focus();
+      window.scrollTo(0, 0);
+    } else {
+      delete document.documentElement.dataset.immersion;
+      leaveImmersion.hidden = true;
+      if (restoreFocus) required("#options-button").focus();
+    }
+  }
+  enterImmersion.addEventListener("click", () => {
+    if (currentView === "game") setImmersion(true);
+  });
+  leaveImmersion.addEventListener("click", () => setImmersion(false, true));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && document.documentElement.dataset.immersion !== void 0) {
+      event.preventDefault();
+      setImmersion(false, true);
+    }
+  });
   function saveOption(patch) {
     try {
       gameSettings.update(patch);
@@ -8202,7 +8335,7 @@
       optionsDialog.showModal();
     }
   });
-  async function clickLocal(event = { detail: 0, clientX: 0, clientY: 0 }, earned = 0) {
+  async function clickLocal(event = { detail: 0, clientX: 0, clientY: 0 }, earned = 0, sound) {
     if (!gameReady || localSaveReplacing || pendingClicks >= maxPendingClicks) return;
     const feedback = clickFeedback.start(clickButton, event, true), generation = clickGeneration, acknowledgement = ++localAcknowledgement;
     const base = gameSettings.value.simulatedPing;
@@ -8212,7 +8345,7 @@
     updateGameControls();
     setConnection(null, "loading");
     try {
-      const data = await localGame.change(() => localGame.increment(void 0, earned));
+      const data = await localGame.change(() => localGame.increment(void 0, earned, sound));
       if (generation !== clickGeneration) return;
       paintLastClick(true);
       renderCounters(data, false, true);

@@ -46,9 +46,10 @@ type Counters struct {
 	Progress           ClickProgress
 	Achievements       ClickAchievements
 	ButtonAchievements ButtonAchievements
+	SoundProfiles      ClickSoundProfiles
 }
 
-const schemaVersion = 10
+const schemaVersion = 11
 
 type schemaTable struct {
 	name    string
@@ -105,6 +106,10 @@ CREATE TABLE IF NOT EXISTS click_achievements (
 CREATE TABLE IF NOT EXISTS button_achievements (
 	user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
 	earned INTEGER NOT NULL CHECK (earned BETWEEN 1 AND 255)
+);
+CREATE TABLE IF NOT EXISTS click_sound_profiles (
+	user_id INTEGER PRIMARY KEY REFERENCES counters(user_id) ON DELETE CASCADE,
+	profiles INTEGER NOT NULL CHECK (profiles BETWEEN 1 AND 63)
 );
 CREATE TABLE IF NOT EXISTS rails_entities (
 	id INTEGER PRIMARY KEY,
@@ -670,8 +675,16 @@ func (s *Store) Increment(ctx context.Context, userID int64, now time.Time) (Cou
 
 // IncrementWithButtonAchievements saves the gesture badges and click in one transaction.
 func (s *Store) IncrementWithButtonAchievements(ctx context.Context, userID int64, now time.Time, earned ButtonAchievements) (Counters, error) {
+	return s.IncrementWithClickFeedback(ctx, userID, now, earned, 0)
+}
+
+// IncrementWithClickFeedback commits the click and the feedback used for it together.
+func (s *Store) IncrementWithClickFeedback(ctx context.Context, userID int64, now time.Time, earned ButtonAchievements, sound ClickSoundProfiles) (Counters, error) {
 	if earned & ^ClickButtonAchievementMask != 0 {
 		return Counters{}, fmt.Errorf("invalid click achievement mask %d", earned)
+	}
+	if sound > 63 || sound.count() > 1 {
+		return Counters{}, fmt.Errorf("invalid click sound profile %d", sound)
 	}
 	now = now.UTC()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -743,6 +756,15 @@ func (s *Store) IncrementWithButtonAchievements(ctx context.Context, userID int6
 		counters.ButtonAchievements, err = saveButtonAchievement(ctx, tx, userID, earned)
 		if err != nil {
 			return Counters{}, err
+		}
+	}
+	if sound & ^counters.SoundProfiles != 0 {
+		counters.SoundProfiles |= sound
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO click_sound_profiles (user_id,profiles) VALUES (?,?)
+			ON CONFLICT(user_id) DO UPDATE SET profiles=excluded.profiles`,
+			userID, counters.SoundProfiles); err != nil {
+			return Counters{}, fmt.Errorf("save click sound profiles: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO player_activity(user_id,action,occurred_at,click_count) VALUES (?, 'click', ?, ?)`, userID, formatTime(now), counters.Clicks); err != nil {

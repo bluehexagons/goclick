@@ -231,7 +231,7 @@ async function harness(options = {}) {
   const runtime = frontend(globals, {
     button: { tactileButtons: globals.tactileButtons },
     "click-feedback": { clickFeedback: globals.clickFeedback },
-    ...(options.sound ? { sound: { clickSound: options.sound } } : {}),
+    ...(options.sound ? { sound: { clickSound: { activeProfile() {}, ...options.sound } } } : {}),
   });
   const context = options.production ? runtime.bundle("app") : runtime.load("app");
   await settle();
@@ -1311,11 +1311,11 @@ test("regaining focus during a local write waits for its achievement announcemen
   });
   const click = h.element("#click-button").fire("click");
   h.window.fire("focus");
-  assert.equal(h.element("#achievement-count").textContent, "0 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "0 / 24");
   assert.equal(h.element("#achievement-announcement").textContent, "");
   gate.resolve();
   await click;
-  assert.equal(h.element("#achievement-count").textContent, "1 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "1 / 24");
   assert.equal(h.element("#achievement-notice").hidden, false);
   assert.equal(h.element("#achievement-notice-names").textContent, "Gone Click");
   assert.deepEqual(h.requests, []);
@@ -1328,13 +1328,13 @@ test("an unreadable local save clears stale achievements and can recover from st
   const saved = h.storage.get(key);
   h.storage.set(key, "{");
   h.window.fire("storage", { key });
-  assert.equal(h.element("#achievement-count").textContent, "0 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "0 / 24");
   assert.equal(h.element("#achievement-notice").hidden, true);
   assert.equal(h.element("#click-button").disabled, true);
   assert.equal(h.element("#game-error").hidden, false);
   h.storage.set(key, saved);
   h.window.fire("storage", { key });
-  assert.equal(h.element("#achievement-count").textContent, "1 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "1 / 24");
   assert.equal(h.element("#achievement-notice").hidden, true);
   assert.equal(h.element("#click-button").disabled, false);
   assert.equal(h.element("#game-error").hidden, true);
@@ -1728,13 +1728,13 @@ test("older click replies cannot roll back a more recent score or earned badges"
   await second;
   assert.equal(h.element("#fortnight-score").textContent, "49 / 100");
   assert.equal(h.element("#week-streak").textContent, "2");
-  assert.equal(h.element("#achievement-count").textContent, "5 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "5 / 24");
   slower.resolve(
     response({ ...counters(24), progress: { ...progress, recent_days: 63, best_day_streak: 6 } }),
   );
   await first;
   assert.equal(h.element("#fortnight-score").textContent, "49 / 100");
-  assert.equal(h.element("#achievement-count").textContent, "5 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "5 / 24");
 });
 
 test("achievements use their own view and a pending unlock waits for gameplay", async () => {
@@ -1754,7 +1754,7 @@ test("achievements use their own view and a pending unlock waits for gameplay", 
 
   pending.resolve(response(counters(25)));
   await click;
-  assert.equal(h.element("#achievement-count").textContent, "2 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "2 / 24");
   assert.equal(toast.hidden, true);
   h.fetch(async () => response(game(25)));
   await h.context.refreshGame();
@@ -1814,7 +1814,7 @@ test("signed-out players can browse saved badges without changing play mode or a
   assert.equal(h.element("#local-nav").hidden, true);
   assert.equal(h.document.activeElement, title);
   assert.equal(title.textContent, "Offline achievements");
-  assert.equal(h.element("#achievement-count").textContent, "2 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "2 / 24");
   h.chooseLanguage("es");
   assert.equal(title.textContent, "Logros sin conexión");
   assert.deepEqual(h.requests, []);
@@ -1836,12 +1836,12 @@ test("signing in from a signed-out achievements deep link shows account badges",
     expectedCount: 0,
     storage: [[key, save]],
   });
-  assert.equal(h.element("#achievement-count").textContent, "3 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "3 / 24");
   h.context.show("login");
   h.fetch(async (url) => response(url === "/api/auth/login" ? { user: player } : game(1)));
   await h.element("#login-form").fire("submit");
   assert.equal(h.element("#achievement-title").textContent, "Achievements");
-  assert.equal(h.element("#achievement-count").textContent, "1 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "1 / 24");
   assert.equal(h.element("#user-nav").hidden, false);
   assert.equal(h.storage.get(key), save);
 });
@@ -1883,19 +1883,19 @@ test("account badge status comes from the server and offline badges stay with th
     expectedCount: 25,
   });
   const count = h.element("#achievement-count");
-  assert.equal(count.textContent, "1 / 23");
+  assert.equal(count.textContent, "1 / 24");
   h.context.startLocalGame();
-  assert.equal(count.textContent, "0 / 23");
+  assert.equal(count.textContent, "0 / 24");
   h.element("#back-to-game").fire("click", { button: 0 });
   for (let i = 0; i < 25; i++) await h.element("#click-button").fire("click");
-  assert.equal(count.textContent, "2 / 23");
+  assert.equal(count.textContent, "2 / 24");
   assert.deepEqual(h.requests, []);
   h.fetch(async () => response(game(1, { ...player, id: "2" })));
   await h.element("#leave-local").fire("click");
-  assert.equal(count.textContent, "1 / 23");
+  assert.equal(count.textContent, "1 / 24");
   assert.equal(h.element("#achievement-notice").hidden, true);
   h.context.startLocalGame();
-  assert.equal(count.textContent, "2 / 23");
+  assert.equal(count.textContent, "2 / 24");
 });
 
 test("the guest button saves its first click offline and briefly tells the player", async () => {
@@ -1993,17 +1993,17 @@ test("local button achievements record interactions without clicks and persist w
   assert.equal(h.element("#achievement-notice-names").textContent, "Circuit Breaker");
   await button.fire("button-interaction", { detail: { interaction: "reconnect", socket: "top" } });
   assert.match(h.element("#achievement-notice-names").textContent, /Reconnected/);
-  assert.equal(h.element("#achievement-count").textContent, "2 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "2 / 24");
   await button.fire("button-interaction", { detail: { interaction: "reconnect", socket: "top" } });
-  assert.equal(h.element("#achievement-count").textContent, "2 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "2 / 24");
   await h.context.refreshGame();
   await button.fire("button-interaction", {
     detail: { interaction: "reconnect", socket: "bottom" },
   });
   assert.match(h.element("#achievement-notice-names").textContent, /Parallel Outlet/);
-  assert.equal(h.element("#achievement-count").textContent, "3 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "3 / 24");
   await button.fire("click");
-  assert.equal(h.element("#achievement-count").textContent, "8 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "8 / 24");
   assert.equal(h.thoughtAwards(), 1);
   assert.equal(h.feedback.at(-1).ms, undefined, "Award follows the save before simulated ping");
   assert.match(h.element("#achievement-notice-names").textContent, /Off-Grid/);
@@ -2056,7 +2056,7 @@ test("each socket can be recorded while the other socket is saving", async () =>
   top.resolve(response({ button_achievements: 65 }));
   await first;
   assert.equal(h.requests.length, 2);
-  assert.equal(h.element("#achievement-count").textContent, "3 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "3 / 24");
   assert.match(h.element("#achievement-notice-names").textContent, /Parallel Outlet/);
 });
 
@@ -2080,7 +2080,7 @@ test("an earlier online click response keeps the hardware badge that arrived fir
   assert.equal(h.requests.length, 2);
   pendingClick.resolve(response({ ...counters(11), button_achievements: 26 }));
   await clicking;
-  assert.equal(h.element("#achievement-count").textContent, "5 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "5 / 24");
   assert.equal(h.element("#click-count").textContent, "11");
 });
 
@@ -2089,7 +2089,7 @@ test("an authoritative account refresh can roll back earned hardware badges", as
   const initial = h.element("#achievement-count").textContent;
   h.fetch(async () => response({ ...counters(11), button_achievements: 24 }));
   await h.element("#click-button").fire("click");
-  assert.equal(h.element("#achievement-count").textContent, "3 / 23");
+  assert.equal(h.element("#achievement-count").textContent, "3 / 24");
   assert.match(h.element("#achievement-notice-names").textContent, /Rebound/);
   h.fetch(async () => response(game(10)));
   await h.context.refreshGame();

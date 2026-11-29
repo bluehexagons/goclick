@@ -78,7 +78,7 @@ func TestSchemaSixAchievementBackfillAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := old.Exec(`DROP TABLE button_achievements; DROP TABLE click_achievements; PRAGMA user_version=6`); err != nil {
+	if _, err := old.Exec(`DROP TABLE click_sound_profiles; DROP TABLE button_achievements; DROP TABLE click_achievements; PRAGMA user_version=6`); err != nil {
 		old.Close()
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestButtonAchievementsSurviveNativeBackupRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := old.Exec(`DROP TABLE button_achievements; PRAGMA user_version=7`); err != nil {
+	if _, err := old.Exec(`DROP TABLE click_sound_profiles; DROP TABLE button_achievements; PRAGMA user_version=7`); err != nil {
 		old.Close()
 		t.Fatal(err)
 	}
@@ -176,6 +176,7 @@ func TestOlderButtonAchievementsRestoreAndMigrate(t *testing.T) {
 	}{
 		{8, 7, SlackCordClick},
 		{9, 31, SlackCordClick | Rebound | HoldThatThought},
+		{10, 255, SlackCordClick | Rebound | OffGrid},
 	} {
 		t.Run(fmt.Sprintf("schema-%d", test.version), func(t *testing.T) {
 			db, user := adminFixture(t)
@@ -203,6 +204,7 @@ CREATE TABLE button_achievements (
 );
 INSERT INTO button_achievements SELECT user_id, earned FROM saved_button_achievements;
 DROP TABLE saved_button_achievements;
+DROP TABLE click_sound_profiles;
 PRAGMA user_version=%d;
 `, test.maxMask, test.version))
 			if closeErr := old.Close(); closeErr != nil {

@@ -1444,6 +1444,7 @@ test("the unplugged button stays where it is released and remains reachable afte
 
 test("the dangling plug can reconnect to either socket by holding or tapping", () => {
   const h = harness(true, true);
+  const scale = 260 / 370;
   const sockets = [];
   h.button.addEventListener("button-interaction", (event) => {
     if (event.detail.interaction === "reconnect") sockets.push(event.detail.socket);
@@ -1488,7 +1489,7 @@ test("the dangling plug can reconnect to either socket by holding or tapping", (
   assert.equal(h.hardwareSounds.at(-1).gesture, false);
   assert.ok(h.hardwareSounds.at(-1).bootDelay > 0);
   assert.equal(h.power.dataset.dock, undefined);
-  assert.equal(plug.attributes.get("transform"), "translate(0 29)");
+  assert.equal(plug.attributes.get("transform"), `translate(0 ${29 * scale}) scale(${scale})`);
   assert.deepEqual(sockets, ["bottom"]);
   assert.deepEqual(h.position(), drag);
   assert.ok(Number(h.rig.props.get("--glow-intensity")) > 0);
@@ -1500,7 +1501,7 @@ test("the dangling plug can reconnect to either socket by holding or tapping", (
   assert.equal(h.outletControl.disabled, true);
   h.outletControl.click();
   assert.equal(h.outletControl.attributes.get("aria-pressed"), "true");
-  move(35, -156);
+  move(35, -147);
   assert.equal(h.power.dataset.dock, "top");
   h.plugControl.fire("pointerdown", { pointerId: 2, clientX: 228, clientY: 150 });
   h.plugControl.fire("pointerup", { pointerId: 2, clientX: 248, clientY: 150 });
@@ -1508,7 +1509,7 @@ test("the dangling plug can reconnect to either socket by holding or tapping", (
   h.plugControl.fire("pointerdown", { pointerId: 2, clientX: 228, clientY: 150 });
   h.plugControl.fire("pointerup", { pointerId: 2, clientX: 228, clientY: 150 });
   assert.equal(h.power.dataset.plug, "seated");
-  assert.equal(plug.attributes.get("transform"), "translate(0 -29)");
+  assert.equal(plug.attributes.get("transform"), `translate(0 ${-29 * scale}) scale(${scale})`);
   assert.deepEqual(sockets, ["bottom", "top"]);
   assert.equal(h.outletControl.disabled, false);
   assert.equal(h.hardwareSounds.at(-1).kind, "plug-in");
@@ -1796,7 +1797,7 @@ test("the plug rocks free and the drained lights stay dark after release and new
   ])
     move(x, y);
   frame(0);
-  assert.deepEqual(plugOrigin(), [0, 29]);
+  assert.deepEqual(plugOrigin(), [0, 29 * (260 / 370)]);
   frame(130);
   assert.ok(plugOrigin()[1] > 0);
 

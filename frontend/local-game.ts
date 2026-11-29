@@ -16,6 +16,8 @@ import {
   utcWeek,
 } from "./progress.js";
 import { buttonAchievementMask, buttonInteractionBits, counterKinds } from "./types.js";
+import { soundProfileBit, soundProfileMask } from "./sound-design.js";
+import type { SoundProfile } from "./sound-design.js";
 import type { ButtonInteraction, ClickAchievements, ClickProgress, Counters } from "./types.js";
 
 // One local slot, intentionally unrelated to authentication or the account API.
@@ -62,6 +64,12 @@ const localGame = (() => {
       if (!nonnegativeInteger(hardware) || hardware > buttonAchievementMask)
         throw new Error("Invalid local button achievements.");
       if (hardware) result.button_achievements = hardware;
+    }
+    const sounds = counters.sound_profiles;
+    if (sounds !== undefined) {
+      if (!nonnegativeInteger(sounds) || sounds > soundProfileMask)
+        throw new Error("Invalid local sound profile progress.");
+      if (sounds) result.sound_profiles = sounds;
     }
     return result;
   }
@@ -180,7 +188,7 @@ const localGame = (() => {
         ? date.getUTCFullYear() * 12 + date.getUTCMonth()
         : date.getUTCFullYear();
   }
-  function increment(now = new Date(), earned = 0) {
+  function increment(now = new Date(), earned = 0, sound?: SoundProfile) {
     const counters = read();
     const previous = counters.click_count?.modified_time;
     const time = previous && Date.parse(previous) > now.getTime() ? previous : now.toISOString();
@@ -204,6 +212,7 @@ const localGame = (() => {
     );
     counters.achievements = advanceAchievements(counters.achievements!, previous, time);
     if (earned) counters.button_achievements = (counters.button_achievements ?? 0) | earned;
+    if (sound) counters.sound_profiles = (counters.sound_profiles ?? 0) | soundProfileBit(sound);
     return write(counters);
   }
   function recordButtonAchievement(interaction: ButtonInteraction) {

@@ -64,17 +64,18 @@ func readCounters(ctx context.Context, tx *sql.Tx, userID int64) (Counters, bool
 		       recent_days, coalesce(week_streak,0), coalesce(best_day_streak,0), coalesce(best_week_streak,0),
 		       coalesce(day_clicks,0), coalesce(week_clicks,0), coalesce(month_clicks,0),
 		       hours, coalesce(active_days,0), coalesce(active_months,0), coalesce(click_achievements.earned,0),
-		       coalesce(button_achievements.earned,0)
+		       coalesce(button_achievements.earned,0), coalesce(click_sound_profiles.profiles,0)
 		FROM users LEFT JOIN counters ON counters.user_id=users.id
 			LEFT JOIN click_progress ON click_progress.user_id=counters.user_id
 			LEFT JOIN click_achievements ON click_achievements.user_id=counters.user_id
 			LEFT JOIN button_achievements ON button_achievements.user_id=users.id
+			LEFT JOIN click_sound_profiles ON click_sound_profiles.user_id=counters.user_id
 		WHERE users.id = ?`, userID).
 		Scan(&counters.Exists, &counters.Clicks, &counters.DayStreak, &counters.MonthStreak, &counters.YearStreak, &last,
 			&recent, &counters.Progress.WeekStreak, &counters.Progress.BestDayStreak, &counters.Progress.BestWeekStreak,
 			&counters.Achievements.DayClicks, &counters.Achievements.WeekClicks, &counters.Achievements.MonthClicks,
 			&hours, &counters.Achievements.ActiveDays, &counters.Achievements.ActiveMonths, &counters.Achievements.Earned,
-			&counters.ButtonAchievements)
+			&counters.ButtonAchievements, &counters.SoundProfiles)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Counters{}, false, false, nil
 	}

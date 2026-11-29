@@ -32,6 +32,19 @@ export type SoundProfile = (typeof soundProfiles)[number]["id"];
 export function isSoundProfile(value: unknown): value is SoundProfile {
   return soundProfiles.some((profile) => profile.id === value);
 }
+// These positions are persisted in local saves and shared with the Go store.
+const profileBits: Record<SoundProfile, number> = {
+  classic: 1,
+  blip: 2,
+  clack: 4,
+  clunk: 8,
+  "low-beep": 16,
+  "soft-chime": 32,
+};
+export const soundProfileMask = Object.values(profileBits).reduce((mask, bit) => mask | bit, 0);
+export function soundProfileBit(profile: SoundProfile | undefined) {
+  return profile ? profileBits[profile] : 0;
+}
 
 function whiteNoise(random: () => number) {
   return random() * 2 - 1;
