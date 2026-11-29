@@ -1039,9 +1039,13 @@ select:focus,
   0% {
     transform: translateY(0);
   }
+  32% {
+    opacity: 0.92;
+    transform: translateY(-12px);
+  }
   100% {
     opacity: 0;
-    transform: translateY(-24px) scale(0.97);
+    transform: translateY(-12px);
   }
 }
 :root[data-reduced-motion="true"] .thought-echo {
@@ -1082,7 +1086,7 @@ select:focus,
   height: var(--particle-size);
   translate: -50% -50%;
   background: var(--particle-color);
-  box-shadow: 0 0 5px var(--particle-color);
+  box-shadow: 0 0 3px var(--particle-color);
 }
 .button-particle[data-shape="spark"] {
   width: calc(var(--particle-size) * 3.6);

@@ -121,7 +121,7 @@ export function createPlugSwing() {
       // carry it through a small overshoot and bring it back under the anchor.
       angle += (previousX - x) / hangingCordLength(buttonWidth);
       previousX = x;
-      velocity = (velocity - 0.023 * angle * dt) * 0.9 ** dt;
+      velocity = (velocity - 0.034 * angle * dt) * 0.86 ** dt;
       angle += velocity * dt;
       if (Math.abs(angle) > limit) {
         angle = Math.sign(angle) * limit;

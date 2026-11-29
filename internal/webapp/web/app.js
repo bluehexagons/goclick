@@ -1080,7 +1080,7 @@
       step(x, buttonWidth, dt) {
         angle += (previousX - x) / hangingCordLength(buttonWidth);
         previousX = x;
-        velocity = (velocity - 0.023 * angle * dt) * 0.9 ** dt;
+        velocity = (velocity - 0.034 * angle * dt) * 0.86 ** dt;
         angle += velocity * dt;
         if (Math.abs(angle) > limit) {
           angle = Math.sign(angle) * limit;
@@ -1873,9 +1873,9 @@
   var steel = ["#d1c5ad", "#9d9489", "#817f8b"];
   var bursts = {
     press: { count: 3, reach: 12, lifetime: 135, colors: gold, style: "spark" },
-    release: { count: 7, reach: 43, lifetime: 275, colors: gold, style: "spark", fall: 12 },
-    heldRelease: { count: 5, reach: 29, lifetime: 380, colors: gold, style: "chip", fall: 22 },
-    rebound: { count: 10, reach: 63, lifetime: 370, colors: gold, style: "spark" },
+    release: { count: 7, reach: 36, lifetime: 230, colors: gold, style: "spark", fall: 12 },
+    heldRelease: { count: 5, reach: 25, lifetime: 320, colors: gold, style: "chip", fall: 28 },
+    rebound: { count: 10, reach: 55, lifetime: 325, colors: gold, style: "spark" },
     unpowered: { count: 5, reach: 24, lifetime: 350, colors: steel, style: "dust", fall: 17 },
     hold: { count: 3, reach: 15, lifetime: 280, colors: mint, style: "chip" },
     thought: { count: 4, reach: 25, lifetime: 400, colors: violet, style: "chip" },
@@ -1887,9 +1887,9 @@
       style: "spark",
       fall: 12
     },
-    fast: { count: 4, reach: 26, lifetime: 205, colors: mint, style: "spark" },
-    saved: { count: 4, reach: 28, lifetime: 325, colors: ["#d3edff", "#74bfff"], style: "chip" },
-    slow: { count: 5, reach: 33, lifetime: 490, colors: violet, style: "chip", ring: true },
+    fast: { count: 4, reach: 22, lifetime: 190, colors: mint, style: "spark" },
+    saved: { count: 4, reach: 23, lifetime: 270, colors: ["#d3edff", "#74bfff"], style: "chip" },
+    slow: { count: 5, reach: 28, lifetime: 390, colors: violet, style: "chip", ring: true },
     error: {
       count: 6,
       reach: 33,
@@ -1924,6 +1924,7 @@
     tension: { count: 5, reach: 26, lifetime: 260, colors: steel, style: "chip" }
   };
   var maxParticles = 64;
+  var particleFrameOffsets = [0, 0.16, 0.38, 0.68, 1];
   function createButtonParticles(stage) {
     const layer = document.createElement("div");
     layer.className = "button-effects";
@@ -1970,10 +1971,11 @@
           { x, y },
           18,
           [
-            { opacity: 0.55, transform: "scale(.45)", easing: "cubic-bezier(.12,.6,.35,1)" },
-            { opacity: 0, transform: `scale(${reach / 12})` }
+            { opacity: 0.45, transform: "scale(.5)", easing: "cubic-bezier(.13,.72,.3,1)" },
+            { opacity: 0.22, transform: `scale(${reach / 15})`, offset: 0.35 },
+            { opacity: 0, transform: `scale(${reach / 14})` }
           ],
-          lifetime * 0.84
+          lifetime * 0.63
         );
       }
       const spread = direction === void 0 ? Math.PI * 2 : Math.PI * 0.8;
@@ -1992,29 +1994,26 @@
         const from = rim?.(Math.cbrt(dx), Math.cbrt(dy)) ?? { x, y };
         const dust = shape === "dust";
         const spark = shape === "spark";
-        const drift = spark ? 0.78 : dust ? 0.32 : 0.58;
+        const drop = fall + (shape === "chip" ? 10 : 0);
         spawn(
           event,
           shape,
           colors[i % colors.length] ?? colors[0],
           from,
           size,
-          [
-            {
-              opacity: dust ? 0.24 : 0.95,
-              transform: `rotate(${rotation}deg)`,
-              easing: spark ? "cubic-bezier(.16,.65,.36,1)" : "ease-out"
-            },
-            {
-              offset: spark ? 0.34 : 0.45,
-              opacity: spark ? 0.55 : 0.64,
-              transform: `translate(${travelX * drift}px, ${travelY * drift + fall * 0.2}px) rotate(${rotation + turn * 0.5}deg) scale(${dust ? 1.12 : 0.8})`
-            },
-            {
-              opacity: 0,
-              transform: `translate(${travelX}px, ${travelY + fall}px) rotate(${rotation + turn}deg) scale(${dust ? 1.35 : 0.32})`
-            }
-          ],
+          particleFrameOffsets.map((offset) => {
+            const drift = 1 - (1 - offset) ** (spark ? 4 : dust ? 1.5 : 2.6);
+            const rise = travelY * drift + drop * offset ** 2;
+            const remaining = 1 - offset;
+            const opacity = dust ? 0.2 * remaining + 0.3 * Math.sin(Math.PI * offset) * remaining : 0.95 * remaining ** (spark ? 2.35 : 1.5);
+            const width = spark ? 0.25 + 0.9 * remaining ** 2 : dust ? 1 + offset * 0.32 : 1 - offset * 0.58;
+            const height = spark ? 0.52 + 0.48 * remaining : width;
+            return {
+              offset,
+              opacity,
+              transform: `translate(${travelX * drift}px, ${rise}px) rotate(${rotation + turn * drift}deg) scale(${width}, ${height})`
+            };
+          }),
           lifetime * (0.82 + Math.random() * 0.32)
         );
       }
@@ -4954,6 +4953,7 @@
   var QUICK_TAP_MS = 90;
   var TAP_RELEASE_MS = 70;
   var HOLD_RELEASE_MS = 110;
+  var DRAG_COAST_MS = 48;
   var LABEL_REVEAL_MS = 180;
   var PLUG_DWELL_MS = 3e3;
   var PLUG_SEAT_MS = 200;
@@ -5254,7 +5254,8 @@
       }
       return nextOffset !== offset || nextOpacity !== 1;
     }, tick2 = function(time) {
-      const dt = lastFrame ? clamp((time - lastFrame) / (1e3 / 60), 0.25, 2) : 1;
+      const elapsedFrames = lastFrame ? (time - lastFrame) / (1e3 / 60) : 1;
+      const dt = clamp(elapsedFrames, 0.25, 2);
       lastFrame = time;
       if (bootStartedAt !== null && time - bootStartedAt >= BOOT_PARTICLE_MS && !bootParticlesPlayed) {
         bootParticlesPlayed = true;
@@ -5293,17 +5294,25 @@
         else releasedAt = null;
       }
       aimTilt2();
+      const motionTime = clamp(elapsedFrames, 0.25, 12);
+      const steps = Math.ceil(motionTime);
+      const step = motionTime / steps;
       for (const key of keys) {
-        const coasting = time < coastUntil && (key === "x" || key === "y");
+        const positionAxis = key === "x" || key === "y";
+        const coasting = time < coastUntil && positionAxis;
         const from = key === "x" ? coastFromX : coastFromY;
-        const springTarget = coasting ? target[key] + (from - target[key]) * Math.max(0, (coastUntil - time) / 80) : target[key];
-        if (pointers.size && (key === "x" || key === "y")) {
-          const movement = (target[key] - current[key]) * (1 - Math.exp(-0.4 * dt));
+        const springTarget = coasting ? target[key] + (from - target[key]) * ((coastUntil - time) / DRAG_COAST_MS) : target[key];
+        if (pointers.size && positionAxis) {
+          const movement = (target[key] - current[key]) * (1 - Math.exp(-0.63 * motionTime));
           current[key] += movement;
-          velocity[key] = movement / dt;
+          velocity[key] = movement / motionTime;
         } else {
-          velocity[key] = (velocity[key] + (springTarget - current[key]) * (coasting ? 0.045 : 0.16) * dt) * Math.pow(coasting ? 0.88 : 0.64, dt);
-          current[key] += velocity[key] * dt;
+          const stiffness = coasting ? 0.04 : positionAxis ? 0.34 : 0.27;
+          const damping = (coasting ? 0.79 : 0.57) ** step;
+          for (let i = 0; i < steps; i++) {
+            velocity[key] = (velocity[key] + (springTarget - current[key]) * stiffness * step) * damping;
+            current[key] += velocity[key] * step;
+          }
         }
         if (Math.abs(target[key] - current[key]) > 2e-3 || Math.abs(velocity[key]) > 2e-3)
           moving = true;
@@ -5627,7 +5636,7 @@
       if (reducedMotion.matches) return;
       const quick = press || releaseDuration === TAP_RELEASE_MS;
       if (!press && phase === "idle") {
-        velocity.pop = quick ? 0.05 : 0.022;
+        velocity.pop = quick ? 0.053 : 0.018;
       }
       if (clickBlocked()) {
         if (press) paint2();
@@ -5724,11 +5733,11 @@
         return;
       }
       if (!cancelled && inside && !reducedMotion.matches && performance.now() - point.movedAt < 70 && Math.hypot(event.clientX - point.startX, event.clientY - point.startY) >= 14 && Math.hypot(point.vx, point.vy) >= 0.12) {
-        coastUntil = performance.now() + 80;
+        coastUntil = performance.now() + DRAG_COAST_MS;
         coastFromX = current.x;
         coastFromY = current.y;
-        velocity.x = clamp(point.vx * 10, -14, 14);
-        velocity.y = clamp(point.vy * 10, -14, 14);
+        velocity.x = clamp(point.vx * 9, -13, 13);
+        velocity.y = clamp(point.vy * 9, -13, 13);
       }
       target.x = target.y = 0;
       refreshHover2();
@@ -6276,16 +6285,26 @@
         }
       };
       function finish() {
-        if (!motionPreference.matches)
+        const acknowledged = phase === "saved";
+        const duration = acknowledged ? 480 : 720;
+        if (!motionPreference.matches) {
+          const anchor = "translate(-50%, -115%)";
+          const lift = acknowledged ? "translate(-50%, calc(-115% - 8px))" : anchor;
           animation = popup.animate(
             [
-              { transform: "translate(-50%, -115%) scale(1)", opacity: 0.85 },
-              { transform: "translate(-50%, -135%) scale(1.06)", opacity: 0.85, offset: 0.18 },
-              { transform: "translate(-50%, -220%) scale(.95)", opacity: 0 }
+              { transform: anchor, opacity: 0.85, easing: "cubic-bezier(.15,.8,.32,1)" },
+              {
+                transform: lift,
+                opacity: 0.85,
+                offset: acknowledged ? 0.19 : 0.52,
+                easing: "ease-in"
+              },
+              { transform: lift, opacity: 0 }
             ],
-            { duration: 900, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" }
+            { duration, fill: "forwards" }
           );
-        removal = window.setTimeout(remove, motionPreference.matches ? 800 : 950);
+        }
+        removal = window.setTimeout(remove, motionPreference.matches ? 800 : duration + 50);
       }
       live2.add(handle);
       if (live2.size > 32) {

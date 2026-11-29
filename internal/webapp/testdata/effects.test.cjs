@@ -125,6 +125,9 @@ test("+1 anchors to its pointer, stays pending, and shows measured slow or faile
   assert.equal(popup.dataset.state, "fast");
   assert.equal(popup.children[1].textContent, "");
   assert.match(popup.title, /50 ms/);
+  const lift = popup.animations[0].frames;
+  assert.notEqual(lift[0].transform, lift[1].transform);
+  assert.equal(lift[1].transform, lift[2].transform);
   const slow = h.feedback.start(h.button, { detail: 0 });
   popup = h.layer.children.at(-1);
   assert.equal(popup.style.left, "50%");
@@ -136,6 +139,7 @@ test("+1 anchors to its pointer, stays pending, and shows measured slow or faile
   assert.equal(popup.dataset.state, "error");
   assert.equal(popup.children[0].textContent, "?");
   assert.equal(popup.children[1].textContent, "unconfirmed");
+  assert.equal(new Set(popup.animations[0].frames.map(({ transform }) => transform)).size, 1);
   assert.deepEqual(
     h.responses.map(([state, effect]) =>
       effect ? [state, effect.milliseconds ?? 0, effect.origin.x, effect.origin.y] : [state],

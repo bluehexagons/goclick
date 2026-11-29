@@ -48,6 +48,7 @@ const PRESS_FLASH_PEAK_MS = 30;
 const QUICK_TAP_MS = 90;
 const TAP_RELEASE_MS = 70;
 const HOLD_RELEASE_MS = 110;
+const DRAG_COAST_MS = 48;
 const LABEL_REVEAL_MS = 180;
 const PLUG_DWELL_MS = 3000;
 const PLUG_SEAT_MS = 200;
@@ -540,7 +541,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     return nextOffset !== offset || nextOpacity !== 1;
   }
   function tick(time: number) {
-    const dt = lastFrame ? clamp((time - lastFrame) / (1000 / 60), 0.25, 2) : 1;
+    const elapsedFrames = lastFrame ? (time - lastFrame) / (1000 / 60) : 1;
+    const dt = clamp(elapsedFrames, 0.25, 2);
     lastFrame = time;
     if (
       bootStartedAt !== null &&
@@ -584,23 +586,31 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       else releasedAt = null;
     }
     aimTilt();
+    // Catch up after a slow frame without taking an unstable spring step.
+    const motionTime = clamp(elapsedFrames, 0.25, 12);
+    const steps = Math.ceil(motionTime);
+    const step = motionTime / steps;
     for (const key of keys) {
-      const coasting = time < coastUntil && (key === "x" || key === "y");
+      const positionAxis = key === "x" || key === "y";
+      const coasting = time < coastUntil && positionAxis;
       const from = key === "x" ? coastFromX : coastFromY;
       const springTarget = coasting
-        ? target[key] + (from - target[key]) * Math.max(0, (coastUntil - time) / 80)
+        ? target[key] + (from - target[key]) * ((coastUntil - time) / DRAG_COAST_MS)
         : target[key];
-      if (pointers.size && (key === "x" || key === "y")) {
+      if (pointers.size && positionAxis) {
         // Follow with a short, frame-rate-independent lag. While held, never
         // carry velocity through the pointer's destination or on a reversal.
-        const movement = (target[key] - current[key]) * (1 - Math.exp(-0.4 * dt));
+        const movement = (target[key] - current[key]) * (1 - Math.exp(-0.63 * motionTime));
         current[key] += movement;
-        velocity[key] = movement / dt;
+        velocity[key] = movement / motionTime;
       } else {
-        velocity[key] =
-          (velocity[key] + (springTarget - current[key]) * (coasting ? 0.045 : 0.16) * dt) *
-          Math.pow(coasting ? 0.88 : 0.64, dt);
-        current[key] += velocity[key] * dt;
+        const stiffness = coasting ? 0.04 : positionAxis ? 0.34 : 0.27;
+        const damping = (coasting ? 0.79 : 0.57) ** step;
+        for (let i = 0; i < steps; i++) {
+          velocity[key] =
+            (velocity[key] + (springTarget - current[key]) * stiffness * step) * damping;
+          current[key] += velocity[key] * step;
+        }
       }
       if (Math.abs(target[key] - current[key]) > 0.002 || Math.abs(velocity[key]) > 0.002)
         moving = true;
@@ -1034,7 +1044,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     const quick = press || releaseDuration === TAP_RELEASE_MS;
 
     if (!press && phase === "idle") {
-      velocity.pop = quick ? 0.05 : 0.022;
+      velocity.pop = quick ? 0.053 : 0.018;
     }
     if (clickBlocked()) {
       if (press) paint();
@@ -1313,11 +1323,11 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       Math.hypot(event.clientX - point.startX, event.clientY - point.startY) >= 14 &&
       Math.hypot(point.vx, point.vy) >= 0.12
     ) {
-      coastUntil = performance.now() + 80;
+      coastUntil = performance.now() + DRAG_COAST_MS;
       coastFromX = current.x;
       coastFromY = current.y;
-      velocity.x = clamp(point.vx * 10, -14, 14);
-      velocity.y = clamp(point.vy * 10, -14, 14);
+      velocity.x = clamp(point.vx * 9, -13, 13);
+      velocity.y = clamp(point.vy * 9, -13, 13);
     }
     target.x = target.y = 0;
     refreshHover();

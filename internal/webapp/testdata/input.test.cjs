@@ -972,7 +972,7 @@ test("quick taps kick harder and leave bounded sparks alive across presses", () 
 });
 
 test("a deliberate fresh drag coasts on release while tiny movements and stale drags do not", () => {
-  const run = (distance, wait) => {
+  const run = (distance, wait, droppedFrames = false) => {
     const h = harness(false);
     h.stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 680, height: 350 });
     h.pointer("pointerdown", 1, { clientX: 170 });
@@ -989,12 +989,17 @@ test("a deliberate fresh drag coasts on release while tiny movements and stale d
     h.setTime(32 + wait);
     h.pointer("pointerup", 1, { clientX: 170 + distance });
     h.frame(48 + wait);
-    return { before, after: h.position().x, clicks: h.clicks.length };
+    const after = h.position().x;
+    for (let time = (droppedFrames ? 240 : 64) + wait; time <= 240 + wait; time += 16)
+      h.frame(time);
+    return { before, after, settled: h.position().x, clicks: h.clicks.length };
   };
   const deliberate = run(80, 0),
     jitter = run(6, 0),
     stopped = run(80, 100);
   assert.ok(deliberate.after > deliberate.before + 5);
+  assert.ok(Math.abs(deliberate.settled) < 4);
+  assert.ok(Math.abs(run(80, 0, true).settled) < 4);
   assert.ok(Math.abs(jitter.after - jitter.before) < 2);
   assert.ok(stopped.after < stopped.before + 5);
   assert.equal(deliberate.clicks, 1);
@@ -1085,7 +1090,7 @@ test("an offset mouse grip keeps its tilt and release follows the mouse without 
   assert.ok(released[0] < hover[0] && released[1] > hover[1]);
   h.stage.fire("pointermove", { pointerId: 1, pointerType: "mouse", clientX: 340, clientY: 210 });
   h.frame(261 * 16);
-  assert.deepEqual(tilt(), released);
+  assert.ok(tilt().every((angle, axis) => Math.abs(angle - released[axis]) < 0.005));
   assert.equal(h.clicks.length, 1);
 });
 

@@ -167,16 +167,27 @@ const clickFeedback = (() => {
       },
     };
     function finish() {
-      if (!motionPreference.matches)
+      const acknowledged = phase === "saved";
+      const duration = acknowledged ? 480 : 720;
+      if (!motionPreference.matches) {
+        // The label makes one small kick, then stays put while its ink fades.
+        const anchor = "translate(-50%, -115%)";
+        const lift = acknowledged ? "translate(-50%, calc(-115% - 8px))" : anchor;
         animation = popup.animate(
           [
-            { transform: "translate(-50%, -115%) scale(1)", opacity: 0.85 },
-            { transform: "translate(-50%, -135%) scale(1.06)", opacity: 0.85, offset: 0.18 },
-            { transform: "translate(-50%, -220%) scale(.95)", opacity: 0 },
+            { transform: anchor, opacity: 0.85, easing: "cubic-bezier(.15,.8,.32,1)" },
+            {
+              transform: lift,
+              opacity: 0.85,
+              offset: acknowledged ? 0.19 : 0.52,
+              easing: "ease-in",
+            },
+            { transform: lift, opacity: 0 },
           ],
-          { duration: 900, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" },
+          { duration, fill: "forwards" },
         );
-      removal = window.setTimeout(remove, motionPreference.matches ? 800 : 950);
+      }
+      removal = window.setTimeout(remove, motionPreference.matches ? 800 : duration + 50);
     }
     // Pending +1s stay anchored until confirmed, including on a slow connection.
     live.add(handle);

@@ -19,9 +19,9 @@ const violet = ["#f4e4ff", "#d4a7ff", "#a88aee"] as const;
 const steel = ["#d1c5ad", "#9d9489", "#817f8b"] as const;
 const bursts = {
   press: { count: 3, reach: 12, lifetime: 135, colors: gold, style: "spark" },
-  release: { count: 7, reach: 43, lifetime: 275, colors: gold, style: "spark", fall: 12 },
-  heldRelease: { count: 5, reach: 29, lifetime: 380, colors: gold, style: "chip", fall: 22 },
-  rebound: { count: 10, reach: 63, lifetime: 370, colors: gold, style: "spark" },
+  release: { count: 7, reach: 36, lifetime: 230, colors: gold, style: "spark", fall: 12 },
+  heldRelease: { count: 5, reach: 25, lifetime: 320, colors: gold, style: "chip", fall: 28 },
+  rebound: { count: 10, reach: 55, lifetime: 325, colors: gold, style: "spark" },
   unpowered: { count: 5, reach: 24, lifetime: 350, colors: steel, style: "dust", fall: 17 },
   hold: { count: 3, reach: 15, lifetime: 280, colors: mint, style: "chip" },
   thought: { count: 4, reach: 25, lifetime: 400, colors: violet, style: "chip" },
@@ -33,9 +33,9 @@ const bursts = {
     style: "spark",
     fall: 12,
   },
-  fast: { count: 4, reach: 26, lifetime: 205, colors: mint, style: "spark" },
-  saved: { count: 4, reach: 28, lifetime: 325, colors: ["#d3edff", "#74bfff"], style: "chip" },
-  slow: { count: 5, reach: 33, lifetime: 490, colors: violet, style: "chip", ring: true },
+  fast: { count: 4, reach: 22, lifetime: 190, colors: mint, style: "spark" },
+  saved: { count: 4, reach: 23, lifetime: 270, colors: ["#d3edff", "#74bfff"], style: "chip" },
+  slow: { count: 5, reach: 28, lifetime: 390, colors: violet, style: "chip", ring: true },
   error: {
     count: 6,
     reach: 33,
@@ -83,6 +83,7 @@ interface Source extends Point {
 }
 
 const maxParticles = 64;
+const particleFrameOffsets = [0, 0.16, 0.38, 0.68, 1];
 
 export function createButtonParticles(stage: HTMLElement) {
   const layer = document.createElement("div");
@@ -141,10 +142,11 @@ export function createButtonParticles(stage: HTMLElement) {
         { x, y },
         18,
         [
-          { opacity: 0.55, transform: "scale(.45)", easing: "cubic-bezier(.12,.6,.35,1)" },
-          { opacity: 0, transform: `scale(${reach / 12})` },
+          { opacity: 0.45, transform: "scale(.5)", easing: "cubic-bezier(.13,.72,.3,1)" },
+          { opacity: 0.22, transform: `scale(${reach / 15})`, offset: 0.35 },
+          { opacity: 0, transform: `scale(${reach / 14})` },
         ],
-        lifetime * 0.84,
+        lifetime * 0.63,
       );
     }
     const spread = direction === undefined ? Math.PI * 2 : Math.PI * 0.8;
@@ -164,29 +166,33 @@ export function createButtonParticles(stage: HTMLElement) {
       const from = rim?.(Math.cbrt(dx), Math.cbrt(dy)) ?? { x, y };
       const dust = shape === "dust";
       const spark = shape === "spark";
-      const drift = spark ? 0.78 : dust ? 0.32 : 0.58;
+      const drop = fall + (shape === "chip" ? 10 : 0);
       spawn(
         event,
         shape,
         colors[i % colors.length] ?? colors[0],
         from,
         size,
-        [
-          {
-            opacity: dust ? 0.24 : 0.95,
-            transform: `rotate(${rotation}deg)`,
-            easing: spark ? "cubic-bezier(.16,.65,.36,1)" : "ease-out",
-          },
-          {
-            offset: spark ? 0.34 : 0.45,
-            opacity: spark ? 0.55 : 0.64,
-            transform: `translate(${travelX * drift}px, ${travelY * drift + fall * 0.2}px) rotate(${rotation + turn * 0.5}deg) scale(${dust ? 1.12 : 0.8})`,
-          },
-          {
-            opacity: 0,
-            transform: `translate(${travelX}px, ${travelY + fall}px) rotate(${rotation + turn}deg) scale(${dust ? 1.35 : 0.32})`,
-          },
-        ],
+        particleFrameOffsets.map((offset) => {
+          // The initial push loses speed while gravity keeps building.
+          const drift = 1 - (1 - offset) ** (spark ? 4 : dust ? 1.5 : 2.6);
+          const rise = travelY * drift + drop * offset ** 2;
+          const remaining = 1 - offset;
+          const opacity = dust
+            ? 0.2 * remaining + 0.3 * Math.sin(Math.PI * offset) * remaining
+            : 0.95 * remaining ** (spark ? 2.35 : 1.5);
+          const width = spark
+            ? 0.25 + 0.9 * remaining ** 2
+            : dust
+              ? 1 + offset * 0.32
+              : 1 - offset * 0.58;
+          const height = spark ? 0.52 + 0.48 * remaining : width;
+          return {
+            offset,
+            opacity,
+            transform: `translate(${travelX * drift}px, ${rise}px) rotate(${rotation + turn * drift}deg) scale(${width}, ${height})`,
+          };
+        }),
         lifetime * (0.82 + Math.random() * 0.32),
       );
     }

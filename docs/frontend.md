@@ -158,6 +158,8 @@ response colors. The Ping readout retains its last successful timing while the
 status dot indicates pending requests or an error. Local play labels simulated
 timings explicitly.
 Small rim sparks mark compression, and the rebound throws them farther.
+Sparks taper as they lose speed, while heavier chips arc downward. A saved
++1 moves a few pixels and fades in place. Save failures stay at the impact point.
 Fast saves give a short flash while slower replies build and fade more slowly.
 The boot sequence sheds sparks on its final tone, and loss of power leaves
 falling dust.
@@ -176,7 +178,7 @@ onto its rear. Dragging takes up slack, then stretches and thins the taut cord.
 Repeated long pulls in different directions loosen the game button’s plug.
 The plug rocks loose and leans toward the button, and the cord stays attached
 to its grommet. Further long pulls snap it free. The plug trails the moving
-button and settles beneath the cord’s attachment point.
+button and settles beneath the cord’s attachment point after a short swing.
 The button’s lights flicker and fade as it loses power. Its first appearance
 and each return of power run a short light sequence timed to the boot tones.
 TEST, RESET, and the plug movements have their own mechanical sounds under the
