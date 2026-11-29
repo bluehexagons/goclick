@@ -69,7 +69,7 @@ async function checkLanguage(page, baseURL) {
     "English account forms are missing their language",
   );
 
-  async function checkHeader(width) {
+  async function checkHeader(width, allowToolbarWrap = false) {
     const header = await page.locator(".site-header").evaluate((element) => {
       const brand = element.querySelector(".brand").getBoundingClientRect();
       const controls = element.querySelector(".header-actions").getBoundingClientRect();
@@ -84,7 +84,8 @@ async function checkLanguage(page, baseURL) {
         }),
       };
     });
-    ensure(header.aligned && header.fits, `Header controls wrap or overflow at ${width}px`);
+    ensure(header.fits, `Header controls overflow at ${width}px`);
+    ensure(allowToolbarWrap || header.aligned, `Header toolbar wraps at ${width}px`);
   }
   async function choose(code) {
     await selector.click();
@@ -100,6 +101,32 @@ async function checkLanguage(page, baseURL) {
       `Create account is hidden at ${width}px`,
     );
   }
+  const guestRows = await page.locator(".header-navigation").evaluate((navigation) => {
+    const controls = [...navigation.querySelectorAll("#open-achievements, #guest-nav button")];
+    const rects = controls.map((control) => control.getBoundingClientRect());
+    return (
+      Math.max(...rects.map((rect) => rect.top)) < Math.min(...rects.map((rect) => rect.bottom))
+    );
+  });
+  ensure(guestRows, "French guest navigation wraps to an extra row at 320px");
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  for (const width of [320, 521, 550, 601]) {
+    await page.setViewportSize({ width, height: 400 });
+    await checkHeader(width, true);
+    await selector.press("ArrowDown");
+    const menuFits = await menu.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+    });
+    ensure(menuFits, `Language menu overflows with larger text at ${width}px`);
+    await page.keyboard.press("Escape");
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty("font-size");
+  });
   await page.emulateMedia({ reducedMotion: null });
   await page.getByRole("button", { name: "Jouer hors ligne" }).click();
   await page.locator("#game-view").waitFor({ state: "visible" });

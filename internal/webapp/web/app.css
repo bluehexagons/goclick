@@ -134,6 +134,7 @@ button {
   align-items: center;
   flex: none;
   gap: 10px;
+  max-width: 100%;
   margin-inline-start: auto;
 }
 .header-navigation {
@@ -198,7 +199,7 @@ button {
 }
 .language-selector {
   position: relative;
-  flex: 0 0 auto;
+  min-width: 0;
   /* Keep the flag and label columns fixed as the active language changes. */
   direction: ltr;
   width: 12.25rem;
@@ -213,7 +214,8 @@ button {
   width: 100%;
   padding-inline: 11px;
   color: var(--ink);
-  font-size: 13px;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
   text-align: left;
   cursor: pointer;
 }
@@ -1363,7 +1365,7 @@ footer a {
   .header-navigation .button,
   .nav-actions .button {
     padding: 8px 9px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     overflow-wrap: anywhere;
   }
   .nav-username {
@@ -1373,7 +1375,7 @@ footer a {
 @media (max-width: 520px) {
   .brand {
     gap: 6px;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .brand-mark {
     width: 32px;
@@ -1381,6 +1383,13 @@ footer a {
   }
   .header-actions {
     gap: 4px;
+  }
+  .header-navigation,
+  .header-navigation .nav-actions {
+    flex-wrap: nowrap;
+  }
+  .header-navigation .button {
+    min-width: 44px;
   }
   .language-selector {
     position: static;
@@ -1391,19 +1400,13 @@ footer a {
     justify-items: center;
     padding-inline: 0;
   }
-  #language-name,
-  .header-navigation:has(#guest-nav:not([hidden])) .achievement-nav span {
+  #language-name {
     position: absolute;
     clip-path: inset(50%);
     width: 1px;
     height: 1px;
     overflow: hidden;
     white-space: nowrap;
-  }
-  .header-navigation:has(#guest-nav:not([hidden])) .achievement-nav {
-    justify-content: center;
-    min-width: 44px;
-    padding-inline: 0;
   }
   #language-setting .language-chevron {
     display: none;
@@ -1414,6 +1417,20 @@ footer a {
   }
   .nav-username {
     display: none;
+  }
+}
+@media (max-width: 400px) {
+  .header-navigation:has(#guest-nav:not([hidden])) .achievement-nav {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .header-navigation:has(#guest-nav:not([hidden])) .achievement-nav span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
   }
 }
 @media (max-width: 360px) {
@@ -2160,7 +2177,7 @@ select {
   align-items: center;
   gap: 6px;
   padding: 7px 10px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .achievement-nav[aria-current="page"] {
   border-color: #816435;
