@@ -23,7 +23,7 @@ const timeLeft = $("#day-reset-left");
 const streaks = $(".streak-panel");
 const resetButton = $<HTMLButtonElement>("#streak-reset-button");
 const resetDetails = $("#streak-reset-details");
-const compactTime = $("#streak-reset-local");
+const compactTime = $("#streak-reset-local bdi");
 const compactTimeLeft = $("#streak-reset-left");
 const ring = document.querySelector<SVGCircleElement>("#streak-reset-ring")!;
 let resetPinned = false;
@@ -110,16 +110,16 @@ export function paintReset(force = false) {
   resetMeter.value = fraction;
   ring.setAttribute("stroke-dasharray", `${fraction} 1`);
   resetMeter.setAttribute("aria-valuetext", countdown);
-  resetTime.textContent = compactTime.textContent = t("localReset", {
-    time: new Date(next).toLocaleString(currentLanguage(), {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-      timeZoneName: "short",
-    }),
+  const localTime = new Date(next).toLocaleString(currentLanguage(), {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    timeZoneName: "short",
   });
+  compactTime.textContent = localTime;
+  resetTime.textContent = t("localReset", { time: localTime });
 }
 
 export function showReset(show: boolean) {

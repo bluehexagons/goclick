@@ -703,8 +703,10 @@
                   title="Round-trip time of the last successful click request. The status dot indicates pending requests or a save error."
                 >
                   <span class="connection-dot" aria-hidden="true"></span>
-                  <span class="connection-label">Ping</span>
-                  <span id="ping">—</span>
+                  <span class="connection-reading">
+                    <span class="connection-label">Ping</span>
+                    <bdi id="ping">—</bdi>
+                  </span>
                 </div>
               </div>
               <p id="play-status" class="play-status" role="status" hidden>
@@ -716,22 +718,13 @@
                 aria-label="Click streaks"
                 data-i18n-aria-label="streakLabel"
               >
-                <div class="streak-heading">
-                  <h2 data-i18n="streaks">Streaks</h2>
-                  <span class="time-zone">UTC</span>
-                </div>
+                <h2 class="streak-heading" data-i18n="streaks">Streaks</h2>
                 <div
                   class="streak-grid"
                   aria-label="Click streaks"
                   data-i18n-aria-label="streakLabel"
                 >
                   <article class="streak-card">
-                    <span class="streak-icon" aria-hidden="true"
-                      ><svg class="icon" viewBox="0 0 24 24"><use href="./icons.svg#day" /></svg
-                    ></span>
-                    <div>
-                      <strong id="day-streak">0</strong><span id="day-streak-unit">days</span>
-                    </div>
                     <button
                       id="streak-reset-button"
                       class="streak-reset-button"
@@ -742,19 +735,23 @@
                       aria-describedby="streak-reset-utc streak-reset-left streak-reset-local"
                       aria-expanded="false"
                     >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="12" cy="12" r="9" />
+                      <svg class="streak-reset-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle class="streak-reset-track" cx="12" cy="12" r="10.5" />
                         <circle
                           id="streak-reset-ring"
                           cx="12"
                           cy="12"
-                          r="9"
+                          r="10.5"
                           pathLength="1"
                           stroke-dasharray="0 1"
                           transform="rotate(-90 12 12)"
                         />
+                        <use href="./icons.svg#day" x="5.5" y="5.5" width="13" height="13" />
                       </svg>
                     </button>
+                    <div>
+                      <strong id="day-streak">0</strong><span id="day-streak-unit">days</span>
+                    </div>
                   </article>
                   <article class="streak-card" data-i18n-title="weekRule">
                     <span class="streak-icon" aria-hidden="true"
@@ -782,12 +779,15 @@
                   </article>
                 </div>
                 <div id="streak-reset-details" class="streak-reset-details" hidden>
-                  <strong data-i18n="nextDay">Next UTC day</strong>
-                  <p class="streak-reset-timing">
+                  <div class="streak-reset-header">
+                    <strong data-i18n="nextDay">Next UTC day</strong>
                     <span id="streak-reset-utc" class="progress-utc" dir="ltr">00:00 UTC</span>
-                    <span id="streak-reset-left"></span>
+                  </div>
+                  <p id="streak-reset-left" class="streak-reset-countdown"></p>
+                  <p id="streak-reset-local" class="streak-reset-local">
+                    <span data-i18n="localTime">Local time</span>
+                    <bdi></bdi>
                   </p>
-                  <p id="streak-reset-local"></p>
                 </div>
               </aside>
               <p

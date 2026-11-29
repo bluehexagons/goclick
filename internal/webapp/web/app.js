@@ -3262,6 +3262,7 @@
     nextDay: "Next UTC day",
     timeUntilReset: "{time} remaining",
     localReset: "Day change (local time): {time}",
+    localTime: "Local time",
     achievements: "Achievements",
     offlineAchievements: "Offline achievements",
     weekRule: "One saved click counts for the week, Monday through Sunday (UTC).",
@@ -3391,6 +3392,7 @@
       nextDay: "\u4E0B\u4E00\u4E2A UTC \u65E5",
       timeUntilReset: "\u5269\u4F59 {time}",
       localReset: "\u65E5\u671F\u5207\u6362\u65F6\u95F4\uFF08\u5F53\u5730\u65F6\u95F4\uFF09\uFF1A{time}",
+      localTime: "\u5F53\u5730\u65F6\u95F4",
       achievements: "\u6210\u5C31",
       offlineAchievements: "\u79BB\u7EBF\u6210\u5C31",
       weekRule: "\u6BCF\u5468\u4ECE\u5468\u4E00\u5230\u5468\u65E5\uFF08UTC\uFF09\uFF0C\u4FDD\u5B58\u4E00\u6B21\u70B9\u51FB\u5373\u7B97\u6D3B\u8DC3\u4E00\u5468\u3002",
@@ -3519,6 +3521,7 @@
       nextDay: "\u4E0B\u4E00\u500B UTC \u65E5",
       timeUntilReset: "\u5269\u9918 {time}",
       localReset: "\u63DB\u65E5\u6642\u9593\uFF08\u7576\u5730\u6642\u9593\uFF09\uFF1A{time}",
+      localTime: "\u7576\u5730\u6642\u9593",
       achievements: "\u6210\u5C31",
       offlineAchievements: "\u96E2\u7DDA\u6210\u5C31",
       weekRule: "\u6BCF\u9031\u5F9E\u9031\u4E00\u5230\u9031\u65E5\uFF08UTC\uFF09\uFF0C\u8A72\u9031\u5132\u5B58\u4E00\u6B21\u9EDE\u64CA\u5C31\u7B97\u6709\u7D00\u9304\u3002",
@@ -3647,6 +3650,7 @@
       nextDay: "\u09AA\u09B0\u09C7\u09B0 UTC \u09A6\u09BF\u09A8",
       timeUntilReset: "\u0986\u09B0 {time} \u09AC\u09BE\u0995\u09BF",
       localReset: "\u09A6\u09BF\u09A8 \u09AC\u09A6\u09B2\u09C7\u09B0 \u09B8\u09AE\u09AF\u09BC (\u09B8\u09CD\u09A5\u09BE\u09A8\u09C0\u09AF\u09BC \u09B8\u09AE\u09AF\u09BC): {time}",
+      localTime: "\u09B8\u09CD\u09A5\u09BE\u09A8\u09C0\u09AF\u09BC \u09B8\u09AE\u09AF\u09BC",
       achievements: "\u0985\u09B0\u09CD\u099C\u09A8",
       offlineAchievements: "\u0985\u09AB\u09B2\u09BE\u0987\u09A8 \u0985\u09B0\u09CD\u099C\u09A8",
       weekRule: "\u09B8\u09CB\u09AE\u09AC\u09BE\u09B0 \u09A5\u09C7\u0995\u09C7 \u09B0\u09AC\u09BF\u09AC\u09BE\u09B0 (UTC) \u0985\u09A8\u09CD\u09A4\u09A4 \u098F\u0995\u099F\u09BF \u0995\u09CD\u09B2\u09BF\u0995 \u09B8\u09C7\u09AD \u09B9\u09B2\u09C7\u0987 \u09B8\u09AA\u09CD\u09A4\u09BE\u09B9\u099F\u09BF \u0997\u09A3\u09A8\u09BE \u09B9\u09AC\u09C7\u0964",
@@ -3775,6 +3779,7 @@
       nextDay: "Pr\xF3ximo d\xEDa UTC",
       timeUntilReset: "Quedan {time}",
       localReset: "Cambio de d\xEDa (hora local): {time}",
+      localTime: "Hora local",
       achievements: "Logros",
       offlineAchievements: "Logros sin conexi\xF3n",
       weekRule: "Un clic guardado cuenta para la semana, de lunes a domingo (UTC).",
@@ -3903,6 +3908,7 @@
       nextDay: "\u0627\u0644\u064A\u0648\u0645 \u0627\u0644\u062A\u0627\u0644\u064A \u0628\u062A\u0648\u0642\u064A\u062A UTC",
       timeUntilReset: "\u0645\u062A\u0628\u0642\u064D\u0651 {time}",
       localReset: "\u0628\u062F\u0627\u064A\u0629 \u0627\u0644\u064A\u0648\u0645 \u0627\u0644\u062A\u0627\u0644\u064A (\u0628\u062A\u0648\u0642\u064A\u062A\u0643 \u0627\u0644\u0645\u062D\u0644\u064A): {time}",
+      localTime: "\u0627\u0644\u062A\u0648\u0642\u064A\u062A \u0627\u0644\u0645\u062D\u0644\u064A",
       achievements: "\u0627\u0644\u0625\u0646\u062C\u0627\u0632\u0627\u062A",
       offlineAchievements: "\u0627\u0644\u0625\u0646\u062C\u0627\u0632\u0627\u062A \u062F\u0648\u0646 \u0627\u062A\u0635\u0627\u0644",
       weekRule: "\u062A\u0643\u0641\u064A \u0646\u0642\u0631\u0629 \u0645\u062D\u0641\u0648\u0638\u0629 \u0648\u0627\u062D\u062F\u0629 \u0644\u0627\u062D\u062A\u0633\u0627\u0628 \u0627\u0644\u0623\u0633\u0628\u0648\u0639\u060C \u0645\u0646 \u0627\u0644\u0627\u062B\u0646\u064A\u0646 \u0625\u0644\u0649 \u0627\u0644\u0623\u062D\u062F (UTC).",
@@ -4031,6 +4037,7 @@
       nextDay: "\u0905\u0917\u0932\u093E UTC \u0926\u093F\u0928",
       timeUntilReset: "{time} \u0936\u0947\u0937",
       localReset: "\u0926\u093F\u0928 \u092C\u0926\u0932\u0928\u0947 \u0915\u093E \u0938\u092E\u092F (\u0938\u094D\u0925\u093E\u0928\u0940\u092F \u0938\u092E\u092F): {time}",
+      localTime: "\u0938\u094D\u0925\u093E\u0928\u0940\u092F \u0938\u092E\u092F",
       achievements: "\u0909\u092A\u0932\u092C\u094D\u0927\u093F\u092F\u093E\u0901",
       offlineAchievements: "\u0911\u092B\u093C\u0932\u093E\u0907\u0928 \u0909\u092A\u0932\u092C\u094D\u0927\u093F\u092F\u093E\u0901",
       weekRule: "\u0938\u094B\u092E\u0935\u093E\u0930 \u0938\u0947 \u0930\u0935\u093F\u0935\u093E\u0930 (UTC) \u0915\u0947 \u092C\u0940\u091A \u090F\u0915 \u0938\u0939\u0947\u091C\u093E \u0917\u092F\u093E \u0915\u094D\u0932\u093F\u0915 \u0909\u0938 \u0938\u092A\u094D\u0924\u093E\u0939 \u0915\u0947 \u0932\u093F\u090F \u0915\u093E\u092B\u093C\u0940 \u0939\u0948\u0964",
@@ -4159,6 +4166,7 @@
       nextDay: "Hari UTC berikutnya",
       timeUntilReset: "Tersisa {time}",
       localReset: "Pergantian hari (waktu setempat): {time}",
+      localTime: "Waktu setempat",
       achievements: "Pencapaian",
       offlineAchievements: "Pencapaian luring",
       weekRule: "Satu klik tersimpan sudah cukup untuk satu minggu, Senin sampai Minggu (UTC).",
@@ -4287,6 +4295,7 @@
       nextDay: "Pr\xF3ximo dia em UTC",
       timeUntilReset: "Restam {time}",
       localReset: "Mudan\xE7a de dia (hor\xE1rio local): {time}",
+      localTime: "Hor\xE1rio local",
       achievements: "Conquistas",
       offlineAchievements: "Conquistas offline",
       weekRule: "Um clique salvo conta para a semana, de segunda a domingo (UTC).",
@@ -4415,6 +4424,7 @@
       nextDay: "Prochain jour UTC",
       timeUntilReset: "Encore {time}",
       localReset: "Changement de jour (heure locale) : {time}",
+      localTime: "Heure locale",
       achievements: "Succ\xE8s",
       offlineAchievements: "Succ\xE8s hors ligne",
       weekRule: "Un clic enregistr\xE9 compte pour la semaine, du lundi au dimanche (UTC).",
@@ -4543,6 +4553,7 @@
       nextDay: "\u6B21\u306E UTC \u65E5",
       timeUntilReset: "\u6B8B\u308A {time}",
       localReset: "\u65E5\u4ED8\u304C\u5909\u308F\u308B\u6642\u523B\uFF08\u73FE\u5730\u6642\u9593\uFF09\uFF1A{time}",
+      localTime: "\u73FE\u5730\u6642\u9593",
       achievements: "\u5B9F\u7E3E",
       offlineAchievements: "\u30AA\u30D5\u30E9\u30A4\u30F3\u306E\u5B9F\u7E3E",
       weekRule: "\u6708\u66DC\u304B\u3089\u65E5\u66DC\u307E\u3067\uFF08UTC\uFF09\u306B1\u56DE\u30AF\u30EA\u30C3\u30AF\u3092\u4FDD\u5B58\u3059\u308B\u3068\u3001\u305D\u306E\u9031\u304C\u8A18\u9332\u3055\u308C\u307E\u3059\u3002",
@@ -4671,6 +4682,7 @@
       nextDay: "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0434\u0435\u043D\u044C \u043F\u043E UTC",
       timeUntilReset: "\u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {time}",
       localReset: "\u0421\u043C\u0435\u043D\u0430 \u0434\u043D\u044F \u043F\u043E \u043C\u0435\u0441\u0442\u043D\u043E\u043C\u0443 \u0432\u0440\u0435\u043C\u0435\u043D\u0438: {time}",
+      localTime: "\u041C\u0435\u0441\u0442\u043D\u043E\u0435 \u0432\u0440\u0435\u043C\u044F",
       achievements: "\u0414\u043E\u0441\u0442\u0438\u0436\u0435\u043D\u0438\u044F",
       offlineAchievements: "\u041E\u0444\u043B\u0430\u0439\u043D-\u0434\u043E\u0441\u0442\u0438\u0436\u0435\u043D\u0438\u044F",
       weekRule: "\u041E\u0434\u0438\u043D \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0439 \u043A\u043B\u0438\u043A \u0437\u0430\u0441\u0447\u0438\u0442\u044B\u0432\u0430\u0435\u0442 \u043D\u0435\u0434\u0435\u043B\u044E \u0441 \u043F\u043E\u043D\u0435\u0434\u0435\u043B\u044C\u043D\u0438\u043A\u0430 \u043F\u043E \u0432\u043E\u0441\u043A\u0440\u0435\u0441\u0435\u043D\u044C\u0435 (UTC).",
@@ -4799,6 +4811,7 @@
       nextDay: "N\xE4chster UTC-Tag",
       timeUntilReset: "Noch {time}",
       localReset: "Tageswechsel in Ortszeit: {time}",
+      localTime: "Ortszeit",
       achievements: "Erfolge",
       offlineAchievements: "Offline-Erfolge",
       weekRule: "Ein gespeicherter Klick z\xE4hlt f\xFCr die Woche von Montag bis Sonntag (UTC).",
@@ -7337,7 +7350,7 @@
   var streaks = required(".streak-panel");
   var resetButton = required("#streak-reset-button");
   var resetDetails = required("#streak-reset-details");
-  var compactTime = required("#streak-reset-local");
+  var compactTime = required("#streak-reset-local bdi");
   var compactTimeLeft = required("#streak-reset-left");
   var ring = document.querySelector("#streak-reset-ring");
   var resetPinned = false;
@@ -7413,16 +7426,16 @@
     resetMeter.value = fraction;
     ring.setAttribute("stroke-dasharray", `${fraction} 1`);
     resetMeter.setAttribute("aria-valuetext", countdown);
-    resetTime.textContent = compactTime.textContent = message2("localReset", {
-      time: new Date(next).toLocaleString(currentLanguage(), {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "numeric",
-        timeZoneName: "short"
-      })
+    const localTime = new Date(next).toLocaleString(currentLanguage(), {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      timeZoneName: "short"
     });
+    compactTime.textContent = localTime;
+    resetTime.textContent = message2("localReset", { time: localTime });
   }
   function showReset(show2) {
     window.clearInterval(resetTimer);

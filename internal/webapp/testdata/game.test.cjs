@@ -1841,10 +1841,8 @@ test("loading the achievements URL opens its screen and reset times match gamepl
   assert.equal(details.hidden, true);
   reset.fire("pointerenter", { pointerType: "mouse" });
   assert.equal(details.hidden, false);
-  assert.equal(
-    h.element("#streak-reset-local").textContent,
-    h.element("#day-reset-local").textContent,
-  );
+  const localTime = h.element("#streak-reset-local bdi").textContent;
+  assert.ok(localTime && h.element("#day-reset-local").textContent.endsWith(localTime));
   reset.fire("click");
   h.element(".streak-panel").fire("pointerleave");
   assert.equal(details.hidden, false);
