@@ -59,9 +59,22 @@ export function holdLighting(elapsed: number) {
 
 export const thoughtHoldDuration = 2000;
 export const thoughtSettleDuration = 240;
-export const thoughtReleaseDuration = 190;
-export const thoughtAwardDuration = 540;
+export const thoughtReleaseDuration = 280;
+export const thoughtAwardDuration = 920;
+export const reducedThoughtAwardDuration = 540;
 export const thoughtWaveWidth = 0.21;
+
+export function fadeThoughtLight(elapsed: number, duration: number) {
+  const remaining = Math.min(1, Math.max(0, 1 - elapsed / duration));
+  return remaining ** 2 * (3 - 2 * remaining);
+}
+
+export function thoughtAwardLighting(elapsed: number) {
+  return {
+    flash: fadeThoughtLight(elapsed - 60, 385),
+    afterglow: 0.62 * fadeThoughtLight(elapsed, thoughtAwardDuration),
+  };
+}
 
 export function thoughtLighting(elapsed: number, reducedMotion: boolean) {
   if (reducedMotion) return { glow: elapsed < thoughtHoldDuration ? 0.38 : 0.85, wave: 0 };

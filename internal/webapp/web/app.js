@@ -1031,9 +1031,20 @@
   }
   var thoughtHoldDuration = 2e3;
   var thoughtSettleDuration = 240;
-  var thoughtReleaseDuration = 190;
-  var thoughtAwardDuration = 540;
+  var thoughtReleaseDuration = 280;
+  var thoughtAwardDuration = 920;
+  var reducedThoughtAwardDuration = 540;
   var thoughtWaveWidth = 0.21;
+  function fadeThoughtLight(elapsed, duration) {
+    const remaining = Math.min(1, Math.max(0, 1 - elapsed / duration));
+    return remaining ** 2 * (3 - 2 * remaining);
+  }
+  function thoughtAwardLighting(elapsed) {
+    return {
+      flash: fadeThoughtLight(elapsed - 60, 385),
+      afterglow: 0.62 * fadeThoughtLight(elapsed, thoughtAwardDuration)
+    };
+  }
   function thoughtLighting(elapsed, reducedMotion) {
     if (reducedMotion) return { glow: elapsed < thoughtHoldDuration ? 0.38 : 0.85, wave: 0 };
     if (elapsed >= thoughtHoldDuration) {
@@ -1871,9 +1882,10 @@
     thoughtAward: {
       count: 12,
       reach: 49,
-      lifetime: 440,
+      lifetime: 570,
       colors: ["#ffffff", "#aaf1ff", "#a9b9ff"],
-      style: "spark"
+      style: "spark",
+      fall: 12
     },
     fast: { count: 4, reach: 26, lifetime: 205, colors: mint, style: "spark" },
     saved: { count: 4, reach: 28, lifetime: 325, colors: ["#d3edff", "#74bfff"], style: "chip" },
@@ -5159,25 +5171,27 @@
           progress === 1 && (pointers.size || dockWhileParked) && !button.disabled && !document.hidden ? cable : null
         );
       current.reducedMotion = reducedMotion.matches;
-      if (thoughtReleasedAt !== null && time - thoughtReleasedAt >= thoughtReleaseDuration)
-        thoughtReleasedAt = null;
+      if (thoughtRelease && time - thoughtRelease.startedAt >= thoughtReleaseDuration)
+        thoughtRelease = null;
       current.thoughtLight = void 0;
       if (!clickBlocked()) {
         if (thoughtHold)
           current.thoughtLight = thoughtLighting(time - pressedAt, reducedMotion.matches);
-        else if (thoughtReleasedAt !== null) {
-          const remaining = clamp(1 - (time - thoughtReleasedAt) / thoughtReleaseDuration, 0, 1);
-          current.thoughtLight = { glow: 0.42 * remaining ** 2, wave: 0 };
+        else if (thoughtRelease) {
+          const fade = fadeThoughtLight(time - thoughtRelease.startedAt, thoughtReleaseDuration);
+          current.thoughtLight = { glow: thoughtRelease.glow * fade, wave: 0 };
         }
       }
       const { glow: thoughtGlow, wave, radius = 0 } = current.thoughtLight ?? { glow: 0, wave: 0 };
       const awardElapsed = thoughtAwardedAt === null ? Infinity : time - thoughtAwardedAt;
       if (awardElapsed >= thoughtAwardDuration) thoughtAwardedAt = null;
-      const awardLight = thoughtAwardedAt === null ? 0 : reducedMotion.matches ? 1 : clamp((thoughtAwardDuration - awardElapsed) / (thoughtAwardDuration - 75), 0, 1) ** 1.6;
-      current.thoughtAwardLight = awardLight;
-      rig.style.setProperty("--thought-glow", thoughtGlow.toFixed(3));
+      const award = reducedMotion.matches ? { flash: Number(thoughtAwardedAt !== null), afterglow: 0 } : thoughtAwardLighting(awardElapsed);
+      const inlayGlow = Math.max(thoughtGlow, award.afterglow);
+      current.thoughtLight = { glow: inlayGlow, wave, radius };
+      current.thoughtAwardLight = award.flash;
+      rig.style.setProperty("--thought-glow", inlayGlow.toFixed(3));
       rig.style.setProperty("--thought-wave", wave.toFixed(3));
-      rig.style.setProperty("--thought-award-light", awardLight.toFixed(3));
+      rig.style.setProperty("--thought-award-light", award.flash.toFixed(3));
       rig.style.setProperty("--thought-radius", `${(radius * 100).toFixed(1)}%`);
       const lettering = projectButtonLettering(current);
       rig.style.setProperty("--label-scale-x", lettering.scaleX.toFixed(3));
@@ -5313,7 +5327,7 @@
       const animatingPower = plugProgress2(time) < 1 || drainStartedAt !== null && time - drainStartedAt < powerDrainDuration;
       const swinging = plugState === "unplugged" && !reducedMotion.matches && plugSwing.step(current.x, button.offsetWidth, dt);
       const readoutMoving = paint2(time, dt);
-      frame = (moving || animatingPower || thoughtReleasedAt !== null || thoughtAwardedAt !== null || thoughtHold && time - pressedAt < thoughtHoldDuration + thoughtSettleDuration || bootStartedAt !== null || labelChangedAt !== null || swinging || seating || slackChange || readoutMoving) && !document.hidden ? requestAnimationFrame(tick2) : 0;
+      frame = (moving || animatingPower || thoughtRelease || thoughtAwardedAt !== null || thoughtHold && time - pressedAt < thoughtHoldDuration + thoughtSettleDuration || bootStartedAt !== null || labelChangedAt !== null || swinging || seating || slackChange || readoutMoving) && !document.hidden ? requestAnimationFrame(tick2) : 0;
       if (!frame) lastFrame = 0;
     }, animate2 = function() {
       if (reducedMotion.matches) {
@@ -5374,7 +5388,7 @@
     }, awardThought2 = function() {
       if (document.hidden || !stage.clientWidth || !stage.clientHeight) return;
       thoughtAwardedAt = performance.now();
-      thoughtReleasedAt = null;
+      thoughtRelease = null;
       emitFace2("thoughtAward");
       if (!reducedMotion.matches) paint2();
       animate2();
@@ -5383,7 +5397,7 @@
         thoughtAwardTimer = window.setTimeout(() => {
           thoughtAwardedAt = null;
           paint2();
-        }, thoughtAwardDuration);
+        }, reducedThoughtAwardDuration);
       }
     }, clearThoughtEcho2 = function() {
       window.clearTimeout(thoughtEchoTimer);
@@ -5426,7 +5440,7 @@
       clearResponse2();
       coastUntil = 0;
       pressedAt = performance.now();
-      thoughtReleasedAt = null;
+      thoughtRelease = null;
       startThoughtHold2();
       releasedAt = null;
       pressFrom = Math.max(PRESS_START_DEPTH, current.press);
@@ -5482,7 +5496,8 @@
       target.rx = -clamp(y / halfHeight, -1, 1) * 16 * tilt;
       target.ry = clamp(x / halfWidth, -1, 1) * 22 * tilt;
     }, release2 = function(cancelled = false) {
-      thoughtReleasedAt = !cancelled && !reducedMotion.matches && thoughtAchievement2() ? performance.now() : null;
+      const time = performance.now();
+      thoughtRelease = !cancelled && !reducedMotion.matches && thoughtAchievement2() ? { startedAt: time, glow: thoughtLighting(time - pressedAt, false).glow } : null;
       clearThoughtHold2();
       plugPulls.endPull();
       if (cancelled && gameButton) clickSound.cancelPending();
@@ -5804,7 +5819,7 @@
     let activatingRelease = false;
     let releaseAchievements = 0;
     let thoughtHold = null;
-    let thoughtReleasedAt = null;
+    let thoughtRelease = null;
     let thoughtAwardedAt = null;
     let thoughtAwardTimer = 0;
     let thoughtEcho = null;

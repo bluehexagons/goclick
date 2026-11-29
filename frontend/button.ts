@@ -2,6 +2,7 @@ import { motionPreference } from "./preferences.js";
 import {
   createPlugPullTracker,
   createPlugSwing,
+  fadeThoughtLight,
   holdBeat,
   holdLighting,
   outletSockets,
@@ -12,7 +13,9 @@ import {
   projectButtonPoint,
   projectButtonPose,
   projectButtonPower,
+  reducedThoughtAwardDuration,
   thoughtAwardDuration,
+  thoughtAwardLighting,
   thoughtHoldDuration,
   thoughtLighting,
   thoughtReleaseDuration,
@@ -154,7 +157,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   let activatingRelease = false;
   let releaseAchievements = 0;
   let thoughtHold: { language: string; timer: number } | null = null;
-  let thoughtReleasedAt: number | null = null;
+  let thoughtRelease: { startedAt: number; glow: number } | null = null;
   let thoughtAwardedAt: number | null = null;
   let thoughtAwardTimer = 0;
   let thoughtEcho: HTMLElement | null = null;
@@ -439,30 +442,29 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
           : null,
       );
     current.reducedMotion = reducedMotion.matches;
-    if (thoughtReleasedAt !== null && time - thoughtReleasedAt >= thoughtReleaseDuration)
-      thoughtReleasedAt = null;
+    if (thoughtRelease && time - thoughtRelease.startedAt >= thoughtReleaseDuration)
+      thoughtRelease = null;
     current.thoughtLight = undefined;
     if (!clickBlocked()) {
       if (thoughtHold)
         current.thoughtLight = thoughtLighting(time - pressedAt, reducedMotion.matches);
-      else if (thoughtReleasedAt !== null) {
-        const remaining = clamp(1 - (time - thoughtReleasedAt) / thoughtReleaseDuration, 0, 1);
-        current.thoughtLight = { glow: 0.42 * remaining ** 2, wave: 0 };
+      else if (thoughtRelease) {
+        const fade = fadeThoughtLight(time - thoughtRelease.startedAt, thoughtReleaseDuration);
+        current.thoughtLight = { glow: thoughtRelease.glow * fade, wave: 0 };
       }
     }
     const { glow: thoughtGlow, wave, radius = 0 } = current.thoughtLight ?? { glow: 0, wave: 0 };
     const awardElapsed = thoughtAwardedAt === null ? Infinity : time - thoughtAwardedAt;
     if (awardElapsed >= thoughtAwardDuration) thoughtAwardedAt = null;
-    const awardLight =
-      thoughtAwardedAt === null
-        ? 0
-        : reducedMotion.matches
-          ? 1
-          : clamp((thoughtAwardDuration - awardElapsed) / (thoughtAwardDuration - 75), 0, 1) ** 1.6;
-    current.thoughtAwardLight = awardLight;
-    rig.style.setProperty("--thought-glow", thoughtGlow.toFixed(3));
+    const award = reducedMotion.matches
+      ? { flash: Number(thoughtAwardedAt !== null), afterglow: 0 }
+      : thoughtAwardLighting(awardElapsed);
+    const inlayGlow = Math.max(thoughtGlow, award.afterglow);
+    current.thoughtLight = { glow: inlayGlow, wave, radius };
+    current.thoughtAwardLight = award.flash;
+    rig.style.setProperty("--thought-glow", inlayGlow.toFixed(3));
     rig.style.setProperty("--thought-wave", wave.toFixed(3));
-    rig.style.setProperty("--thought-award-light", awardLight.toFixed(3));
+    rig.style.setProperty("--thought-award-light", award.flash.toFixed(3));
     rig.style.setProperty("--thought-radius", `${(radius * 100).toFixed(1)}%`);
     const lettering = projectButtonLettering(current);
     rig.style.setProperty("--label-scale-x", lettering.scaleX.toFixed(3));
@@ -630,7 +632,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     frame =
       (moving ||
         animatingPower ||
-        thoughtReleasedAt !== null ||
+        thoughtRelease ||
         thoughtAwardedAt !== null ||
         (thoughtHold && time - pressedAt < thoughtHoldDuration + thoughtSettleDuration) ||
         bootStartedAt !== null ||
@@ -724,7 +726,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   function awardThought() {
     if (document.hidden || !stage.clientWidth || !stage.clientHeight) return;
     thoughtAwardedAt = performance.now();
-    thoughtReleasedAt = null;
+    thoughtRelease = null;
     emitFace("thoughtAward");
     if (!reducedMotion.matches) paint();
     animate();
@@ -733,7 +735,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       thoughtAwardTimer = window.setTimeout(() => {
         thoughtAwardedAt = null;
         paint();
-      }, thoughtAwardDuration);
+      }, reducedThoughtAwardDuration);
     }
   }
 
@@ -782,7 +784,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     clearResponse();
     coastUntil = 0;
     pressedAt = performance.now();
-    thoughtReleasedAt = null;
+    thoughtRelease = null;
     startThoughtHold();
     releasedAt = null;
     pressFrom = Math.max(PRESS_START_DEPTH, current.press);
@@ -855,8 +857,11 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     target.ry = clamp(x / halfWidth, -1, 1) * 22 * tilt;
   }
   function release(cancelled = false) {
-    thoughtReleasedAt =
-      !cancelled && !reducedMotion.matches && thoughtAchievement() ? performance.now() : null;
+    const time = performance.now();
+    thoughtRelease =
+      !cancelled && !reducedMotion.matches && thoughtAchievement()
+        ? { startedAt: time, glow: thoughtLighting(time - pressedAt, false).glow }
+        : null;
     clearThoughtHold();
     plugPulls.endPull();
     if (cancelled && gameButton) clickSound.cancelPending();

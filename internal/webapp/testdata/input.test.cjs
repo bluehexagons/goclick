@@ -427,6 +427,7 @@ test("translated holds light the face and reserve the brightest flash and sparks
   h.runTimer(2000);
   h.frame(2000);
   assert.ok(glow() > beforeReady);
+  const readyGlow = glow();
   assert.equal(awardLight(), 0);
   assert.equal(saw("thoughtAward", "spark"), false);
   assert.equal(h.clicks.length, 0);
@@ -438,10 +439,10 @@ test("translated holds light the face and reserve the brightest flash and sparks
   );
   assert.equal(h.clicks.length, 1);
   const afterglow = glow();
-  assert.ok(afterglow > 0);
+  assert.equal(afterglow, readyGlow);
   h.frame(2070);
   assert.ok(glow() < afterglow);
-  h.frame(2200);
+  h.frame(2280);
   assert.equal(glow(), 0);
   assert.equal(awardLight(), 0);
   h.setTime(2500);
@@ -454,6 +455,12 @@ test("translated holds light the face and reserve the brightest flash and sparks
   assert.ok(awardLight() > 0 && awardLight() < 1);
   h.frame(3050);
   assert.equal(awardLight(), 0);
+  const blueTail = glow();
+  assert.ok(blueTail > 0.1);
+  h.frame(3300);
+  assert.ok(glow() > 0 && glow() < blueTail);
+  h.frame(3420);
+  assert.equal(glow(), 0);
 });
 
 test("reduced motion uses steady inlay light for the award and then clears it", () => {

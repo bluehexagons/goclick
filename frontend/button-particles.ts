@@ -28,9 +28,10 @@ const bursts = {
   thoughtAward: {
     count: 12,
     reach: 49,
-    lifetime: 440,
+    lifetime: 570,
     colors: ["#ffffff", "#aaf1ff", "#a9b9ff"],
     style: "spark",
+    fall: 12,
   },
   fast: { count: 4, reach: 26, lifetime: 205, colors: mint, style: "spark" },
   saved: { count: 4, reach: 28, lifetime: 325, colors: ["#d3edff", "#74bfff"], style: "chip" },
