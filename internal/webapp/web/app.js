@@ -50,6 +50,42 @@
     },
     { capture: true }
   );
+  var pressable = ".header-icon, .immersion-exit, .counter-action-button, #quick-sound-profile, .password-toggle, .achievement-filters button, .outlet-control, .plug-control";
+  var pressedControls = /* @__PURE__ */ new Map();
+  var contactListener = { capture: true, passive: true };
+  function clearContact(event) {
+    const control = pressedControls.get(event.pointerId);
+    if (!control) return;
+    pressedControls.delete(event.pointerId);
+    for (const remaining of pressedControls.values()) {
+      if (remaining === control) return;
+    }
+    delete control.dataset.pointerPressed;
+  }
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.pointerType !== "touch" && event.pointerType !== "pen" || event.button !== 0)
+        return;
+      if (!(event.target instanceof Element)) return;
+      const control = event.target.closest(pressable);
+      if (!control || control.matches(':disabled, [aria-disabled="true"]')) return;
+      pressedControls.set(event.pointerId, control);
+      control.dataset.pointerPressed = "";
+    },
+    contactListener
+  );
+  document.addEventListener(
+    "pointermove",
+    (event) => {
+      const control = pressedControls.get(event.pointerId);
+      if (control && !control.contains(document.elementFromPoint(event.clientX, event.clientY)))
+        clearContact(event);
+    },
+    contactListener
+  );
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+    document.addEventListener(type, clearContact, contactListener);
 
   // frontend/dom.ts
   function required(selector, root2 = document) {
@@ -5658,7 +5694,7 @@
         particles.clear();
       }
       dockWhileParked = false;
-      outletTouch = null;
+      outletContact = null;
       plugTap = null;
       clearResponse2();
       const captured = [...pointers.keys()];
@@ -5729,7 +5765,7 @@
           if (nextPlug === "loose") {
             clickSound.hardware("plug-loose");
           } else {
-            outletTouch = null;
+            outletContact = null;
             if (outletControl) outletControl.disabled = true;
             updatePower2(now);
             clickSound.hardware("unplug");
@@ -5894,7 +5930,7 @@
     let bootStartedAt = null;
     let bootParticlesPlayed = false;
     let booted = false;
-    let outletTouch = null;
+    let outletContact = null;
     let socket = "bottom";
     let outletScale = 1;
     const socketY = (which) => outletSockets[which] * outletScale;
@@ -5952,31 +5988,36 @@
     const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
     const clickBlocked = () => button.getAttribute("aria-disabled") === "true";
     if (outletControl) {
+      let lastPressWasContact = false;
       outletControl.addEventListener("click", (event) => {
-        if (event.pointerType !== "touch" || event.isPrimary || event.detail === 0) pressOutlet2();
+        if (event.detail === 0 || event.pointerType === "mouse" || !event.pointerType && !lastPressWasContact)
+          pressOutlet2();
       });
       outletControl.addEventListener("pointerdown", (event) => {
-        if (event.pointerType !== "touch" || event.isPrimary || event.button !== 0 || outletTouch)
-          return;
+        if (event.button !== 0) return;
+        lastPressWasContact = event.pointerType === "touch" || event.pointerType === "pen";
+        if (!lastPressWasContact || outletContact) return;
         event.preventDefault();
         outletControl.setPointerCapture(event.pointerId);
-        outletTouch = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        outletContact = { id: event.pointerId, x: event.clientX, y: event.clientY };
       });
       outletControl.addEventListener("pointermove", (event) => {
-        if (event.pointerId === outletTouch?.id && Math.hypot(event.clientX - outletTouch.x, event.clientY - outletTouch.y) > 12)
-          outletTouch = null;
+        if (event.pointerId === outletContact?.id && Math.hypot(event.clientX - outletContact.x, event.clientY - outletContact.y) > 12)
+          outletContact = null;
       });
       outletControl.addEventListener("pointerup", (event) => {
-        if (event.pointerId !== outletTouch?.id) return;
-        const tapped = Math.hypot(event.clientX - outletTouch.x, event.clientY - outletTouch.y) <= 12;
-        outletTouch = null;
-        if (tapped) pressOutlet2();
+        if (event.pointerId !== outletContact?.id) return;
+        const tapped = Math.hypot(event.clientX - outletContact.x, event.clientY - outletContact.y) <= 12;
+        outletContact = null;
+        if (!tapped) return;
+        if (event.isPrimary) outletControl.focus({ preventScroll: true });
+        pressOutlet2();
       });
-      const cancelOutletTouch = (event) => {
-        if (event.pointerId === outletTouch?.id) outletTouch = null;
+      const cancelOutletContact = (event) => {
+        if (event.pointerId === outletContact?.id) outletContact = null;
       };
-      outletControl.addEventListener("pointercancel", cancelOutletTouch);
-      outletControl.addEventListener("lostpointercapture", cancelOutletTouch);
+      outletControl.addEventListener("pointercancel", cancelOutletContact);
+      outletControl.addEventListener("lostpointercapture", cancelOutletContact);
     }
     if (plugControl) {
       let movedOffPlug2 = function(event) {

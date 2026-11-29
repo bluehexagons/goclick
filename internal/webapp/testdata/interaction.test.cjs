@@ -4,7 +4,8 @@ const assert = require("node:assert/strict");
 const { frontend } = require("./frontend.cjs");
 
 function interactions() {
-  let handler;
+  const handlers = new Map();
+  let hit;
   class Node {
     constructor(parentElement = null) {
       this.parentElement = parentElement;
@@ -15,6 +16,7 @@ function interactions() {
       super();
       this.editor = editor;
       this.field = field;
+      this.dataset = {};
     }
     closest() {
       return this.editor;
@@ -22,15 +24,20 @@ function interactions() {
     matches() {
       return this.field;
     }
+    contains(element) {
+      return element === this;
+    }
   }
   frontend({
     Element,
     Node,
     document: {
       addEventListener(name, callback, options) {
-        assert.equal(name, "dragstart");
         assert.equal(options.capture, true);
-        handler = callback;
+        handlers.set(name, callback);
+      },
+      elementFromPoint() {
+        return hit;
       },
     },
   }).load("interaction");
@@ -39,13 +46,17 @@ function interactions() {
     Node,
     drag(target) {
       let prevented = false;
-      handler({
+      handlers.get("dragstart")({
         target,
         preventDefault() {
           prevented = true;
         },
       });
       return prevented;
+    },
+    pointer(type, event, element) {
+      hit = element;
+      handlers.get(type)({ button: 0, pointerId: 1, pointerType: "touch", ...event });
     },
   };
 }
@@ -77,4 +88,27 @@ test("a dragged text node inside an editable field uses its parent editor", () =
   editor.isContentEditable = true;
   assert.equal(h.drag(new h.Node(new h.Element(editor))), false);
   assert.equal(h.drag(new h.Node(new h.Element())), true);
+});
+
+test("touch and pen feedback ends on release, cancellation, capture loss, or leaving the control", () => {
+  const h = interactions();
+  const control = new h.Element();
+  const target = new h.Element(control);
+
+  h.pointer("pointerdown", { target, pointerType: "mouse" });
+  assert.equal(control.dataset.pointerPressed, undefined);
+
+  for (const end of ["pointerup", "pointercancel", "lostpointercapture", "pointermove"]) {
+    h.pointer("pointerdown", { target });
+    assert.equal(control.dataset.pointerPressed, "");
+    h.pointer("pointermove", {}, control);
+    assert.equal(control.dataset.pointerPressed, "");
+    h.pointer(end, {}, null);
+    assert.equal(control.dataset.pointerPressed, undefined);
+  }
+
+  h.pointer("pointerdown", { target, pointerType: "pen" });
+  assert.equal(control.dataset.pointerPressed, "");
+  h.pointer("pointerup", { pointerType: "pen" });
+  assert.equal(control.dataset.pointerPressed, undefined);
 });

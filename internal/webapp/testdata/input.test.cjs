@@ -1363,6 +1363,23 @@ test("the outlet's test and reset cycle power without scoring a click", () => {
   assert.deepEqual(h.sounds, ["press", "press", "release"]);
 });
 
+test("the outlet accepts touch and pen releases without activating again on a synthesized click", () => {
+  const h = harness(true, true);
+  const tap = { pointerId: 1, isPrimary: true, clientX: 230, clientY: 175 };
+  for (const pointerType of ["touch", "pen"]) {
+    h.outletControl.fire("pointerdown", { ...tap, pointerType });
+    h.outletControl.fire("pointerup", { ...tap, pointerType });
+    assert.equal(h.outletControl.getAttribute("aria-pressed"), "true");
+    h.outletControl.fire("click", { ...tap, pointerType, detail: 1 });
+    h.outletControl.fire("click", { detail: 1 });
+    assert.equal(h.outletControl.getAttribute("aria-pressed"), "true");
+    h.outletControl.fire("pointerdown", { ...tap, pointerType: "mouse" });
+    h.outletControl.fire("click", { detail: 1 });
+    assert.equal(h.outletControl.getAttribute("aria-pressed"), "false");
+  }
+  assert.equal(h.clicks.length, 0);
+});
+
 test("a long mouse drag lets the connected button return immediately", () => {
   const h = harness(true, true);
   const face = h.button.getBoundingClientRect();

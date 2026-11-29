@@ -50,6 +50,42 @@
     },
     { capture: true }
   );
+  var pressable = ".header-icon, .immersion-exit, .counter-action-button, #quick-sound-profile, .password-toggle, .achievement-filters button, .outlet-control, .plug-control";
+  var pressedControls = /* @__PURE__ */ new Map();
+  var contactListener = { capture: true, passive: true };
+  function clearContact(event) {
+    const control = pressedControls.get(event.pointerId);
+    if (!control) return;
+    pressedControls.delete(event.pointerId);
+    for (const remaining of pressedControls.values()) {
+      if (remaining === control) return;
+    }
+    delete control.dataset.pointerPressed;
+  }
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.pointerType !== "touch" && event.pointerType !== "pen" || event.button !== 0)
+        return;
+      if (!(event.target instanceof Element)) return;
+      const control = event.target.closest(pressable);
+      if (!control || control.matches(':disabled, [aria-disabled="true"]')) return;
+      pressedControls.set(event.pointerId, control);
+      control.dataset.pointerPressed = "";
+    },
+    contactListener
+  );
+  document.addEventListener(
+    "pointermove",
+    (event) => {
+      const control = pressedControls.get(event.pointerId);
+      if (control && !control.contains(document.elementFromPoint(event.clientX, event.clientY)))
+        clearContact(event);
+    },
+    contactListener
+  );
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+    document.addEventListener(type, clearContact, contactListener);
 
   // frontend/dom.ts
   function required(selector, root2 = document) {

@@ -99,7 +99,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   let bootStartedAt: number | null = null;
   let bootParticlesPlayed = false;
   let booted = false;
-  let outletTouch: { id: number; x: number; y: number } | null = null;
+  let outletContact: { id: number; x: number; y: number } | null = null;
   let socket: OutletSocket = "bottom";
   let outletScale = 1;
   const socketY = (which: OutletSocket) => outletSockets[which] * outletScale;
@@ -966,7 +966,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       particles.clear();
     }
     dockWhileParked = false;
-    outletTouch = null;
+    outletContact = null;
     plugTap = null;
     clearResponse();
     const captured = [...pointers.keys()];
@@ -1068,7 +1068,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
         if (nextPlug === "loose") {
           clickSound.hardware("plug-loose");
         } else {
-          outletTouch = null;
+          outletContact = null;
           if (outletControl) outletControl.disabled = true;
           updatePower(now);
           clickSound.hardware("unplug");
@@ -1151,35 +1151,46 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       );
   }
   if (outletControl) {
+    let lastPressWasContact = false;
     outletControl.addEventListener("click", (event) => {
-      if (event.pointerType !== "touch" || event.isPrimary || event.detail === 0) pressOutlet();
+      if (
+        event.detail === 0 ||
+        event.pointerType === "mouse" ||
+        (!event.pointerType && !lastPressWasContact)
+      )
+        pressOutlet();
     });
-    // Browsers can omit click for a second finger while the first holds the button.
+    // Finish direct contact on release. A synthesized click can miss the outlet
+    // when it falls behind the face, or be omitted for a second finger.
     outletControl.addEventListener("pointerdown", (event) => {
-      if (event.pointerType !== "touch" || event.isPrimary || event.button !== 0 || outletTouch)
-        return;
+      if (event.button !== 0) return;
+      lastPressWasContact = event.pointerType === "touch" || event.pointerType === "pen";
+      if (!lastPressWasContact || outletContact) return;
       event.preventDefault();
       outletControl.setPointerCapture(event.pointerId);
-      outletTouch = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      outletContact = { id: event.pointerId, x: event.clientX, y: event.clientY };
     });
     outletControl.addEventListener("pointermove", (event) => {
       if (
-        event.pointerId === outletTouch?.id &&
-        Math.hypot(event.clientX - outletTouch.x, event.clientY - outletTouch.y) > 12
+        event.pointerId === outletContact?.id &&
+        Math.hypot(event.clientX - outletContact.x, event.clientY - outletContact.y) > 12
       )
-        outletTouch = null;
+        outletContact = null;
     });
     outletControl.addEventListener("pointerup", (event) => {
-      if (event.pointerId !== outletTouch?.id) return;
-      const tapped = Math.hypot(event.clientX - outletTouch.x, event.clientY - outletTouch.y) <= 12;
-      outletTouch = null;
-      if (tapped) pressOutlet();
+      if (event.pointerId !== outletContact?.id) return;
+      const tapped =
+        Math.hypot(event.clientX - outletContact.x, event.clientY - outletContact.y) <= 12;
+      outletContact = null;
+      if (!tapped) return;
+      if (event.isPrimary) outletControl.focus({ preventScroll: true });
+      pressOutlet();
     });
-    const cancelOutletTouch = (event: PointerEvent) => {
-      if (event.pointerId === outletTouch?.id) outletTouch = null;
+    const cancelOutletContact = (event: PointerEvent) => {
+      if (event.pointerId === outletContact?.id) outletContact = null;
     };
-    outletControl.addEventListener("pointercancel", cancelOutletTouch);
-    outletControl.addEventListener("lostpointercapture", cancelOutletTouch);
+    outletControl.addEventListener("pointercancel", cancelOutletContact);
+    outletControl.addEventListener("lostpointercapture", cancelOutletContact);
   }
   if (plugControl) {
     plugControl.addEventListener("click", (event) => {

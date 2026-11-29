@@ -112,6 +112,29 @@ module.exports = async function checkFocus(page, baseURL) {
     (await outlet.evaluate((element) => getComputedStyle(element).zIndex)) === "3",
     "A keyboard-focused outlet must come forward",
   );
+  await outlet.click();
+  ensure(
+    (await outlet.getAttribute("aria-pressed")) === "true",
+    "The raised outlet must stay clickable when switching from keyboard to mouse",
+  );
+  await outlet.press("Space");
+
+  const immersion = page.locator("#enter-immersion");
+  await immersion.press("Enter");
+  const exit = page.locator("#leave-immersion");
+  await page.mouse.move(0, 0);
+  const restingBorder = await exit.evaluate((element) => getComputedStyle(element).borderColor);
+  await exit.hover();
+  await page.waitForFunction(
+    (resting) =>
+      getComputedStyle(document.querySelector("#leave-immersion")).borderColor !== resting,
+    restingBorder,
+  );
+  await exit.press("Space");
+  ensure(
+    (await focus()).id === "enter-immersion" && ring(await focus()),
+    "Exiting immersion by keyboard must return focus to its opener",
+  );
 
   await page.locator("#options-button").click();
   ensure(
@@ -168,6 +191,7 @@ module.exports = async function checkFocus(page, baseURL) {
     pointerFocus: true,
     keyboardFocus: true,
     keyboardClickAndHold: true,
+    immersionHoverAndFocus: true,
     dialogFocus: true,
     filePickerFocus: true,
     formFocus: true,

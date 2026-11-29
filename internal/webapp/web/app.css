@@ -562,10 +562,6 @@ select:focus,
   font-size: 12px;
   font-weight: 700;
 }
-.password-toggle:hover {
-  color: var(--gold);
-  background: var(--panel-soft);
-}
 .field-hint {
   margin: 7px 0 0;
   color: var(--muted);
@@ -810,7 +806,9 @@ select:focus,
 }
 .outlet-control:is(
   :root:not([data-focus-input="pointer"]) :focus-visible,
-  :root[data-focus-input="keyboard"] :focus
+  :root[data-focus-input="keyboard"] :focus,
+  :active,
+  [data-pointer-pressed]
 ) {
   z-index: 3;
 }
@@ -824,7 +822,8 @@ select:focus,
 :root:not([data-focus-input="pointer"])
   .button-stage:has(.outlet-control:focus-visible)
   .outlet-power-overlay,
-:root[data-focus-input="keyboard"] .button-stage:has(.outlet-control:focus) .outlet-power-overlay {
+:root[data-focus-input="keyboard"] .button-stage:has(.outlet-control:focus) .outlet-power-overlay,
+.button-stage:has(.outlet-control:is(:active, [data-pointer-pressed])) .outlet-power-overlay {
   visibility: visible;
 }
 .outlet-shadow {
@@ -973,9 +972,6 @@ select:focus,
   fill: #161d27;
   stroke: #2d3743;
   stroke-width: 0.75;
-}
-.button-stage:not([data-contact]):has(.plug-control:hover) .plug-body {
-  stroke: #85909c;
 }
 .button-stage[data-contact] .plug-body {
   stroke: color-mix(in srgb, #57626f, #8ff7e8 calc(var(--contact-light, 0) * 100%));
@@ -1430,23 +1426,69 @@ footer a {
     color: var(--ink);
     background: var(--panel-soft);
   }
+  .immersion-exit.button:hover {
+    color: var(--ink);
+    background: var(--panel-soft);
+    border-color: #778498;
+  }
   .header-attribution a:hover {
     color: var(--ink);
   }
   .text-link:hover,
   .form-switch button:hover,
-  .back-button:hover {
+  .back-button:hover,
+  .password-toggle:hover {
     color: var(--gold);
   }
-  .counter-action-button:not(:disabled):hover {
+  .password-toggle:hover {
+    background: var(--panel-soft);
+  }
+  .counter-action-button:not(:disabled, [aria-disabled="true"]):hover {
     color: var(--ink);
     background: #f5f2e80a;
+  }
+  .outlet-control:not(:disabled, [aria-pressed="true"]):hover .outlet-test rect,
+  .outlet-control[aria-pressed="true"]:not(:disabled):hover .outlet-reset rect {
+    stroke: #c5d0de;
+  }
+  .button-stage:not([data-contact]):has(.plug-control:hover) .plug-body {
+    stroke: #85909c;
+  }
+  .streak-reset-button:hover {
+    background: var(--panel-soft);
+    border-color: var(--line);
+  }
+  .achievement-filters button:hover {
+    border-color: var(--muted);
   }
   footer a:hover {
     border-color: #ffc83d70;
     background: #ffc83d12;
     color: var(--gold);
   }
+}
+:is(.header-icon.button, .immersion-exit.button, .counter-action-button):not(
+    :disabled,
+    [aria-disabled="true"]
+  ):is(:active, [data-pointer-pressed]),
+.quick-sound-control:has(select:is(:active, [data-pointer-pressed])),
+.password-toggle:is(:active, [data-pointer-pressed]),
+.achievement-filters button:is(:active, [data-pointer-pressed]) {
+  color: var(--ink);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+.outlet-control:not(:disabled, [aria-pressed="true"]):is(:active, [data-pointer-pressed])
+  .outlet-test
+  rect,
+.outlet-control[aria-pressed="true"]:not(:disabled):is(:active, [data-pointer-pressed])
+  .outlet-reset
+  rect {
+  fill: var(--well);
+  stroke: var(--teal);
+}
+.button-stage:has(.plug-control:is(:active, [data-pointer-pressed])) .plug-body {
+  fill: var(--well);
 }
 @media (max-width: 700px) {
   .game-header {
@@ -2218,7 +2260,6 @@ select {
   background: transparent;
   cursor: pointer;
 }
-.streak-reset-button:hover,
 .streak-reset-button[aria-expanded="true"] {
   background: var(--panel-soft);
   border-color: var(--line);
@@ -2378,9 +2419,6 @@ select {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-}
-.achievement-filters button:hover {
-  border-color: var(--muted);
 }
 .achievement-filters button[aria-pressed="true"] {
   color: #ffda80;
