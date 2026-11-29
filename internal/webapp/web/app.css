@@ -37,6 +37,14 @@ body {
   -webkit-user-select: none;
   user-select: none;
 }
+:root:has(> .game-page) {
+  /* Keep the body's clipping separate from the viewport's scrolling. */
+  overflow-y: auto;
+}
+.game-page {
+  /* The button and cord can leave their stage without extending the page. */
+  overflow: clip;
+}
 /* Editing, troubleshooting, and inspecting player data remain copyable. */
 input:is(
   :not([type]),

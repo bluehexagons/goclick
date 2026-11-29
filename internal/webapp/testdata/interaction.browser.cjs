@@ -87,6 +87,29 @@ module.exports = async function checkInteraction(page, baseURL) {
   );
   await page.locator("#close-share").click();
 
+  await page.locator("#enter-immersion").click();
+  const pageSize = () =>
+    page.evaluate(() => {
+      const { scrollWidth, scrollHeight } = document.scrollingElement;
+      return `${scrollWidth}x${scrollHeight}`;
+    });
+  const restingSize = await pageSize();
+  const face = await page.locator("#click-button").boundingBox();
+  const { width, height } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  await page.mouse.move(face.x + face.width / 2, face.y + face.height / 2);
+  await page.mouse.down();
+  try {
+    await page.mouse.move(width - 3, height - 3, { steps: 6 });
+    await page.waitForFunction(() => {
+      const face = document.querySelector("#click-button").getBoundingClientRect();
+      return face.right > innerWidth && face.bottom > innerHeight;
+    });
+    ensure((await pageSize()) === restingSize, "Dragging past the edges must not grow the page");
+  } finally {
+    await page.mouse.up();
+  }
+  await page.locator("#leave-immersion").click();
+
   await page.locator("#options-button").click();
   await page.locator("#technical-notes summary").click();
   await page
@@ -120,6 +143,7 @@ module.exports = async function checkInteraction(page, baseURL) {
     noAccidentalSelection: true,
     nativeDragsBlocked: true,
     gameplayDrag: true,
+    dragKeepsPageSize: true,
     clipboardWrite: true,
     manualCopy: true,
     helpAndFieldSelection: true,
