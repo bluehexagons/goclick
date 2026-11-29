@@ -145,6 +145,8 @@ button {
 .header-play {
   grid-area: play;
   justify-self: start;
+  display: grid;
+  grid-template-columns: repeat(2, var(--header-control-width));
 }
 .header-preferences {
   grid-area: preferences;
@@ -617,13 +619,21 @@ select:focus,
   width: 100%;
 }
 .immersion-exit {
+  display: grid;
+  place-items: center;
   position: fixed;
   z-index: 5;
   inset-block-start: max(12px, env(safe-area-inset-top));
   inset-inline-end: max(12px, env(safe-area-inset-right));
-  min-height: 44px;
-  background: var(--well);
-  font-size: 0.8125rem;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+  color: #8590a2;
+}
+.immersion-exit .icon {
+  width: 20px;
+  height: 20px;
 }
 .connection {
   display: flex;
@@ -837,11 +847,17 @@ select:focus,
   fill: #39424d;
   stroke: #59636e;
 }
-.outlet-control[data-dock="top"] [data-socket="top"],
-.outlet-control[data-dock="bottom"] [data-socket="bottom"] {
-  stroke: var(--teal);
-  stroke-width: 2;
-  filter: drop-shadow(0 0 3px #62d5cc99);
+.outlet-contact {
+  fill: none;
+  stroke: #303946;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.button-stage[data-contact="top"] [data-socket="top"] .outlet-contact,
+.button-stage[data-contact="bottom"] [data-socket="bottom"] .outlet-contact {
+  stroke: color-mix(in srgb, #303946, #b0fff2 calc(var(--contact-light, 0) * 100%));
+  filter: drop-shadow(0 0 3px rgb(98 213 204 / var(--contact-light, 0)));
 }
 .plug-control {
   position: absolute;
@@ -958,17 +974,21 @@ select:focus,
   stroke: #2d3743;
   stroke-width: 0.75;
 }
-.button-stage:has(.plug-control:hover) .button-power:not([data-dock]) .plug-body {
+.button-stage:not([data-contact]):has(.plug-control:hover) .plug-body {
   stroke: #85909c;
 }
-.button-power[data-dock] .plug-body {
-  stroke: var(--teal);
+.button-stage[data-contact] .plug-body {
+  stroke: color-mix(in srgb, #57626f, #8ff7e8 calc(var(--contact-light, 0) * 100%));
 }
 .plug-ridges {
   fill: none;
   stroke: #3c4755;
   stroke-width: 1.3;
   stroke-linecap: round;
+}
+.button-stage[data-contact] .plug-ridges {
+  stroke: color-mix(in srgb, #3c4755, #b0fff2 calc(var(--contact-light, 0) * 100%));
+  filter: drop-shadow(0 0 2px rgb(98 213 204 / var(--contact-light, 0)));
 }
 .button-stage.is-rendered .button-scene {
   visibility: visible;
@@ -2245,7 +2265,7 @@ select {
   height: 40px;
   flex: none;
 }
-.header-icon.achievement-nav[aria-current="page"] {
+.header-icon.achievement-nav[data-active="true"] {
   border-color: #816435;
   background: #ffc83d10;
 }

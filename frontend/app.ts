@@ -52,6 +52,7 @@ const leaveImmersion = $<HTMLButtonElement>("#leave-immersion");
 const optionsButton = $<HTMLButtonElement>("#options-button");
 const guestClickButton = $<HTMLButtonElement>("#guest-click-button");
 const achievementsLink = $<HTMLAnchorElement>("#open-achievements");
+const achievementsHref = achievementsLink.href;
 const playLink = $<HTMLAnchorElement>("#back-to-game");
 const achievementTitle = $("#achievement-title");
 const buttonLanguage = createButtonLanguage(currentLanguage());
@@ -152,14 +153,15 @@ function pageFromLocation() {
     : "game";
 }
 
-function navigatePlayerPage() {
+function navigatePlayerPage(fromToggle = false) {
   if (!isPlayerView() && currentView !== "home") return;
   const page = pageFromLocation();
   const view = page === "game" && !user && !localMode ? "home" : page;
   if (view === currentView) return;
-  show(view);
-  if (view === "game") (clickButton.disabled ? $("#main-content") : clickButton).focus();
-  if (view === "home") guestClickButton.focus();
+  show(view, fromToggle);
+  if (fromToggle) achievementsLink.focus();
+  else if (view === "game") (clickButton.disabled ? $("#main-content") : clickButton).focus();
+  else if (view === "home") guestClickButton.focus();
 }
 
 for (const link of [achievementsLink, playLink]) {
@@ -174,12 +176,12 @@ for (const link of [achievementsLink, playLink]) {
     )
       return;
     event.preventDefault();
-    if ((link === achievementsLink) === (currentView === "achievements")) return;
+    if (link === playLink && currentView !== "achievements") return;
     window.history.pushState(null, "", link.href);
-    navigatePlayerPage();
+    navigatePlayerPage(link === achievementsLink);
   });
 }
-window.addEventListener("popstate", navigatePlayerPage);
+window.addEventListener("popstate", () => navigatePlayerPage());
 
 function showHome() {
   if (pageFromLocation() === "achievements") window.history.replaceState(null, "", playLink.href);
@@ -188,6 +190,12 @@ function showHome() {
 
 function paintAchievementTitle() {
   achievementTitle.textContent = t(localMode || !user ? "offlineAchievements" : "achievements");
+}
+
+function paintAchievementsLink() {
+  const label = t(currentView === "achievements" ? "game" : "achievements");
+  achievementsLink.setAttribute("aria-label", label);
+  achievementsLink.title = label;
 }
 
 function renderGuestAchievements() {
@@ -200,7 +208,7 @@ function renderGuestAchievements() {
   }
 }
 
-function show(view: View) {
+function show(view: View, fromToggle = false) {
   const changed = view !== currentView;
   if (changed) {
     for (const controller of tactileButtons.values()) controller.reset();
@@ -218,7 +226,10 @@ function show(view: View) {
   views.achievements.hidden = view !== "achievements";
   playerStatus.hidden = !player;
   achievementsLink.hidden = !player && view !== "home";
-  achievementsLink.setAttribute("aria-current", view === "achievements" ? "page" : "false");
+  const onAchievements = view === "achievements";
+  achievementsLink.href = onAchievements ? playLink.href : achievementsHref;
+  achievementsLink.dataset.active = String(onAchievements);
+  paintAchievementsLink();
   if (changed) {
     showReset(player);
     if (view === "achievements") {
@@ -227,7 +238,7 @@ function show(view: View) {
       else renderProgress(displayedCounters, localMode);
       paintAchievementTitle();
       paintAchievementList();
-      achievementTitle.focus();
+      if (!fromToggle) achievementTitle.focus();
     } else if (view === "game") {
       showAchievementNotices();
     } else {
@@ -1347,6 +1358,7 @@ window.addEventListener("storage", (event) => {
 const paintLanguagePicker = languagePicker();
 function applyLanguage() {
   translatePage();
+  paintAchievementsLink();
   paintOptionPreferencesLanguage();
   paintOptionsNotice();
   paintOfflineCacheStatus();

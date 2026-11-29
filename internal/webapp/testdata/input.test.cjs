@@ -1568,6 +1568,47 @@ test("the plug can reconnect after a drop, and losing focus cancels the wait", (
   }
 });
 
+test("the dock light peaks on reconnection and fades as the plug seats", () => {
+  const h = harness(false, true);
+  h.pointer("pointerdown", 1, { clientY: 220 });
+  for (const [x, y] of [
+    [190, 0],
+    [-190, 0],
+    [0, -190],
+    [0, 190],
+    [220, 0],
+    [0, -220],
+    [0, 220],
+    [35, -96],
+  ])
+    h.stage.fire("pointermove", { pointerId: 1, clientX: 170 + x, clientY: 220 + y });
+  const light = () => Number(h.stage.props.get("--contact-light"));
+  const frame = (time) => {
+    h.setTime(time);
+    h.frame(time);
+    return light();
+  };
+  let started = 0;
+  for (; started < 1200; started += 16) {
+    frame(started);
+    if (h.power.dataset.dock === "bottom") break;
+  }
+  assert.equal(h.stage.dataset.contact, "bottom");
+  assert.equal(light(), 0.3);
+  assert.ok(frame(started + 1500) > 0.3);
+  assert.ok(frame(started + 2900) > 0.9);
+  assert.equal(h.power.dataset.plug, "unplugged");
+  h.setTime(started + 3000);
+  h.runTimer(3000);
+  assert.equal(h.power.dataset.plug, "seated");
+  assert.equal(light(), 1);
+  assert.equal(h.stage.dataset.contact, "bottom");
+  const fading = frame(started + 3080);
+  assert.ok(fading > 0 && fading < 1);
+  assert.equal(frame(started + 3200), 0);
+  assert.equal(h.stage.dataset.contact, undefined);
+});
+
 test("a button parked outside the stage tilts around its new center, even without power", () => {
   const h = harness(false, true);
   const bounds = h.button.getBoundingClientRect();

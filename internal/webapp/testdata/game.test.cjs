@@ -1812,7 +1812,7 @@ test("achievements use their own view and a pending unlock waits for gameplay", 
   assert.equal(h.window.location.search, "?view=achievements");
   assert.equal(gameView.hidden, true);
   assert.equal(achievementView.hidden, false);
-  assert.equal(h.document.activeElement, h.element("#achievement-title"));
+  assert.equal(h.document.activeElement, h.element("#open-achievements"));
 
   pending.resolve(response(counters(25)));
   await click;
@@ -1874,7 +1874,7 @@ test("signed-out players can browse saved badges without changing play mode or a
   assert.equal(h.element("#achievement-view").hidden, false);
   assert.equal(h.element("#guest-nav").hidden, false);
   assert.equal(h.element("#local-nav").hidden, true);
-  assert.equal(h.document.activeElement, title);
+  assert.equal(h.document.activeElement, link);
   assert.equal(title.textContent, "Offline achievements");
   assert.equal(h.element("#achievement-count").textContent, "2 / 24");
   h.chooseLanguage("es");
@@ -1883,10 +1883,11 @@ test("signed-out players can browse saved badges without changing play mode or a
   assert.equal(h.storage.get(key), save);
   assert.equal(h.storage.has("goclick.mode"), false);
 
-  h.element("#back-to-game").fire("click", { button: 0 });
+  assert.equal(link.attributes.get("aria-label"), "Jugar a Go Click");
+  link.fire("click", { button: 0 });
   assert.equal(h.window.location.search, "");
   assert.equal(h.element("#home-view").hidden, false);
-  assert.equal(h.document.activeElement, h.element("#guest-click-button"));
+  assert.equal(h.document.activeElement, link);
 });
 
 test("signing in from a signed-out achievements deep link shows account badges", async () => {

@@ -155,6 +155,7 @@ export function projectButtonPower(
     socketY = outletSockets.bottom,
     hardwareScale = 1,
     slack = 0,
+    dockAssist = false,
     seating,
   }: {
     progress?: number;
@@ -163,6 +164,7 @@ export function projectButtonPower(
     socketY?: number;
     hardwareScale?: number;
     slack?: number;
+    dockAssist?: boolean;
     seating?: { x: number; y: number; angle: number; remaining: number };
   } = {},
 ) {
@@ -189,6 +191,7 @@ export function projectButtonPower(
   let startX = 0;
   let startY = socketY;
   let plugAngle = 0;
+  let dockSocket: OutletSocket | null = null;
   let plugTransform = `translate(0 ${socketY})`;
   let plugEdgeTransform = "";
   if (plug !== "seated") {
@@ -219,6 +222,21 @@ export function projectButtonPower(
       // Align the plug with the cable, which is taut when it hangs freely.
       plugAngle = (180 - (hangAngle * 180) / Math.PI) * travel + swing;
       rotation = `rotate(${plugAngle}) `;
+      if (dockAssist) {
+        const nearest = startY < 0 ? "top" : "bottom";
+        const centerY = outletSockets[nearest] * hardwareScale;
+        const offsetY = startY - centerY;
+        const distance = Math.hypot(startX / (28 * hardwareScale), offsetY / (22 * hardwareScale));
+        // Bend the plug's path near a socket without pulling the button itself.
+        const attraction = 0.8 * Math.max(0, 1 - distance ** 2);
+        startX *= 1 - attraction;
+        startY -= offsetY * attraction;
+        if (
+          Math.abs(startX) <= 18 * hardwareScale &&
+          Math.abs(startY - centerY) <= 14 * hardwareScale
+        )
+          dockSocket = nearest;
+      }
     }
     plugTransform = `translate(${startX} ${startY}) ${rotation}matrix(${a} ${b} ${b} ${d} 0 0)`;
     // Counter the front's offset so the back stays over the socket while loose.
@@ -250,6 +268,7 @@ export function projectButtonPower(
     plugTransform: hardwareScale === 1 ? plugTransform : `${plugTransform} scale(${hardwareScale})`,
     plugEdgeTransform,
     plugAngle,
+    dockSocket,
     startX,
     startY,
     cord: `M ${startX} ${startY} C ${startX + dx / 3 + bow} ${startY + dy / 3 + sag}, ${endX - dx / 3 + bow} ${endY - dy / 3 + sag}, ${endX} ${endY}`,

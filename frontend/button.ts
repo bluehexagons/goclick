@@ -103,7 +103,13 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   let socket: OutletSocket = "bottom";
   let outletScale = 1;
   const socketY = (which: OutletSocket) => outletSockets[which] * outletScale;
-  let docking: { socket: OutletSocket; x: number; y: number; angle: number } | null = null;
+  let docking: {
+    socket: OutletSocket;
+    x: number;
+    y: number;
+    angle: number;
+    startedAt: number;
+  } | null = null;
   let dockWhileParked = false;
   let dockTimer = 0;
   let plugTap: { id: number; x: number; y: number } | null = null;
@@ -238,21 +244,22 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     return destination + (from - destination) * (1 - progress) ** 2;
   }
 
-  function alignPlug(cable: ReturnType<typeof projectButtonPower> | null) {
+  function alignPlug(cable: ReturnType<typeof projectButtonPower> | null, time: number) {
     if (!power) return;
-    let next: typeof docking = null;
-    if (cable) {
-      const y = cable.startY;
-      const nearest = y < 0 ? "top" : "bottom";
-      if (
-        Math.abs(cable.startX) <= 18 * outletScale &&
-        Math.abs(y - socketY(nearest)) <= 14 * outletScale
-      )
-        next = { socket: nearest, x: cable.startX, y: cable.startY, angle: cable.plugAngle };
-    }
-    const previous = docking?.socket;
+    const nextSocket = cable?.dockSocket;
+    const previous = docking;
+    const next =
+      cable && nextSocket
+        ? {
+            socket: nextSocket,
+            x: cable.startX,
+            y: cable.startY,
+            angle: cable.plugAngle,
+            startedAt: previous?.socket === nextSocket ? previous.startedAt : time,
+          }
+        : null;
     docking = next;
-    if (next?.socket === previous) return;
+    if (next?.socket === previous?.socket) return;
     window.clearTimeout(dockTimer);
     plugTap = null;
     if (plugControl) {
@@ -267,13 +274,9 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     }
     if (next) {
       power.dataset.dock = next.socket;
-      if (outletControl) outletControl.dataset.dock = next.socket;
       particles.emit("dock", { x: 0, y: socketY(next.socket) });
       dockTimer = window.setTimeout(reconnectPlug, PLUG_DWELL_MS);
-    } else {
-      delete power.dataset.dock;
-      if (outletControl) delete outletControl.dataset.dock;
-    }
+    } else delete power.dataset.dock;
   }
 
   function bootIfVisible() {
@@ -336,10 +339,10 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       return;
     const { socket: nextSocket, x, y, angle } = docking;
     const restoreFocus = plugControl && document.activeElement === plugControl;
-    alignPlug(null);
+    const time = performance.now();
+    alignPlug(null, time);
     dockWhileParked = false;
     socket = nextSocket;
-    const time = performance.now();
     seating = reducedMotion.matches ? null : { x, y, angle, startedAt: time };
     plugState = power.dataset.plug = "seated";
     plugStartedAt = null;
@@ -432,6 +435,13 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
             socketY: outletControl ? socketY(socket) : 0,
             hardwareScale: outletScale,
             slack: cordSlackAmount(time),
+            dockAssist:
+              gameButton &&
+              plugState === "unplugged" &&
+              progress === 1 &&
+              (pointers.size > 0 || dockWhileParked) &&
+              !button.disabled &&
+              !document.hidden,
             seating: seating
               ? {
                   ...seating,
@@ -459,12 +469,20 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
         plugControl.style.setProperty("--plug-y", `${cable.startY}px`);
       }
     }
-    if (gameButton && plugState === "unplugged")
-      alignPlug(
-        progress === 1 && (pointers.size || dockWhileParked) && !button.disabled && !document.hidden
-          ? cable
-          : null,
-      );
+    if (gameButton && plugState === "unplugged") alignPlug(cable, time);
+    if (docking || seating) {
+      stage.dataset.contact = docking?.socket ?? socket;
+      const charge = docking ? clamp((time - docking.startedAt) / PLUG_DWELL_MS, 0, 1) : 0;
+      const light = docking
+        ? reducedMotion.matches
+          ? 0.48
+          : 0.3 + 0.7 * (0.25 * charge + 0.75 * charge ** 3)
+        : (1 - clamp((time - seating!.startedAt) / PLUG_SEAT_MS, 0, 1)) ** 2;
+      stage.style.setProperty("--contact-light", light.toFixed(3));
+    } else if (stage.dataset.contact) {
+      delete stage.dataset.contact;
+      stage.style.setProperty("--contact-light", "0");
+    }
     current.reducedMotion = reducedMotion.matches;
     if (thoughtRelease && time - thoughtRelease.startedAt >= thoughtReleaseDuration)
       thoughtRelease = null;
@@ -671,6 +689,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
         bootStartedAt !== null ||
         labelChangedAt !== null ||
         swinging ||
+        docking ||
         seating ||
         slackChange ||
         readoutMoving) &&

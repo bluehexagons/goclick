@@ -1123,6 +1123,7 @@
     socketY = outletSockets.bottom,
     hardwareScale = 1,
     slack = 0,
+    dockAssist = false,
     seating
   } = {}) {
     const disconnecting = plug === "unplugged";
@@ -1143,6 +1144,7 @@
     let startX = 0;
     let startY = socketY;
     let plugAngle = 0;
+    let dockSocket = null;
     let plugTransform = `translate(0 ${socketY})`;
     let plugEdgeTransform = "";
     if (plug !== "seated") {
@@ -1170,6 +1172,17 @@
         const swing = 30 * Math.sin(2 * Math.PI * progress) * (1 - progress);
         plugAngle = (180 - hangAngle * 180 / Math.PI) * travel + swing;
         rotation = `rotate(${plugAngle}) `;
+        if (dockAssist) {
+          const nearest = startY < 0 ? "top" : "bottom";
+          const centerY = outletSockets[nearest] * hardwareScale;
+          const offsetY = startY - centerY;
+          const distance2 = Math.hypot(startX / (28 * hardwareScale), offsetY / (22 * hardwareScale));
+          const attraction = 0.8 * Math.max(0, 1 - distance2 ** 2);
+          startX *= 1 - attraction;
+          startY -= offsetY * attraction;
+          if (Math.abs(startX) <= 18 * hardwareScale && Math.abs(startY - centerY) <= 14 * hardwareScale)
+            dockSocket = nearest;
+        }
       }
       plugTransform = `translate(${startX} ${startY}) ${rotation}matrix(${a} ${b} ${b} ${d} 0 0)`;
       const setback = -depth * Math.tan(tilt);
@@ -1194,6 +1207,7 @@
       plugTransform: hardwareScale === 1 ? plugTransform : `${plugTransform} scale(${hardwareScale})`,
       plugEdgeTransform,
       plugAngle,
+      dockSocket,
       startX,
       startY,
       cord: `M ${startX} ${startY} C ${startX + dx / 3 + bow} ${startY + dy / 3 + sag}, ${endX - dx / 3 + bow} ${endY - dy / 3 + sag}, ${endX} ${endY}`,
@@ -5078,18 +5092,19 @@
       const progress = clamp((time - startedAt) / CORD_MODE_MS, 0, 1);
       if (progress === 1) slackChange = null;
       return destination + (from - destination) * (1 - progress) ** 2;
-    }, alignPlug2 = function(cable) {
+    }, alignPlug2 = function(cable, time) {
       if (!power) return;
-      let next = null;
-      if (cable) {
-        const y = cable.startY;
-        const nearest = y < 0 ? "top" : "bottom";
-        if (Math.abs(cable.startX) <= 18 * outletScale && Math.abs(y - socketY(nearest)) <= 14 * outletScale)
-          next = { socket: nearest, x: cable.startX, y: cable.startY, angle: cable.plugAngle };
-      }
-      const previous = docking?.socket;
+      const nextSocket = cable?.dockSocket;
+      const previous = docking;
+      const next = cable && nextSocket ? {
+        socket: nextSocket,
+        x: cable.startX,
+        y: cable.startY,
+        angle: cable.plugAngle,
+        startedAt: previous?.socket === nextSocket ? previous.startedAt : time
+      } : null;
       docking = next;
-      if (next?.socket === previous) return;
+      if (next?.socket === previous?.socket) return;
       window.clearTimeout(dockTimer);
       plugTap = null;
       if (plugControl) {
@@ -5104,13 +5119,9 @@
       }
       if (next) {
         power.dataset.dock = next.socket;
-        if (outletControl) outletControl.dataset.dock = next.socket;
         particles.emit("dock", { x: 0, y: socketY(next.socket) });
         dockTimer = window.setTimeout(reconnectPlug2, PLUG_DWELL_MS);
-      } else {
-        delete power.dataset.dock;
-        if (outletControl) delete outletControl.dataset.dock;
-      }
+      } else delete power.dataset.dock;
     }, bootIfVisible2 = function() {
       if (!gameButton || !power || booted || document.hidden || !stage.clientWidth || !stage.clientHeight)
         return;
@@ -5152,10 +5163,10 @@
         return;
       const { socket: nextSocket, x, y, angle } = docking;
       const restoreFocus = plugControl && document.activeElement === plugControl;
-      alignPlug2(null);
+      const time = performance.now();
+      alignPlug2(null, time);
       dockWhileParked = false;
       socket = nextSocket;
-      const time = performance.now();
       seating = reducedMotion.matches ? null : { x, y, angle, startedAt: time };
       plugState = power.dataset.plug = "seated";
       plugStartedAt = null;
@@ -5233,6 +5244,7 @@
         socketY: outletControl ? socketY(socket) : 0,
         hardwareScale: outletScale,
         slack: cordSlackAmount2(time),
+        dockAssist: gameButton && plugState === "unplugged" && progress === 1 && (pointers.size > 0 || dockWhileParked) && !button.disabled && !document.hidden,
         seating: seating ? {
           ...seating,
           remaining: (1 - clamp((time - seating.startedAt) / PLUG_SEAT_MS, 0, 1)) ** 2
@@ -5257,10 +5269,16 @@
           plugControl.style.setProperty("--plug-y", `${cable.startY}px`);
         }
       }
-      if (gameButton && plugState === "unplugged")
-        alignPlug2(
-          progress === 1 && (pointers.size || dockWhileParked) && !button.disabled && !document.hidden ? cable : null
-        );
+      if (gameButton && plugState === "unplugged") alignPlug2(cable, time);
+      if (docking || seating) {
+        stage.dataset.contact = docking?.socket ?? socket;
+        const charge = docking ? clamp((time - docking.startedAt) / PLUG_DWELL_MS, 0, 1) : 0;
+        const light = docking ? reducedMotion.matches ? 0.48 : 0.3 + 0.7 * (0.25 * charge + 0.75 * charge ** 3) : (1 - clamp((time - seating.startedAt) / PLUG_SEAT_MS, 0, 1)) ** 2;
+        stage.style.setProperty("--contact-light", light.toFixed(3));
+      } else if (stage.dataset.contact) {
+        delete stage.dataset.contact;
+        stage.style.setProperty("--contact-light", "0");
+      }
       current.reducedMotion = reducedMotion.matches;
       if (thoughtRelease && time - thoughtRelease.startedAt >= thoughtReleaseDuration)
         thoughtRelease = null;
@@ -5427,7 +5445,7 @@
       const animatingPower = plugProgress2(time) < 1 || drainStartedAt !== null && time - drainStartedAt < powerDrainDuration;
       const swinging = plugState === "unplugged" && !reducedMotion.matches && plugSwing.step(current.x, button.offsetWidth, dt);
       const readoutMoving = paint2(time, dt);
-      frame = (moving || animatingPower || thoughtRelease || thoughtAwardedAt !== null || thoughtHold && time - pressedAt < thoughtHoldDuration + thoughtSettleDuration || bootStartedAt !== null || labelChangedAt !== null || swinging || seating || slackChange || readoutMoving) && !document.hidden ? requestAnimationFrame(tick2) : 0;
+      frame = (moving || animatingPower || thoughtRelease || thoughtAwardedAt !== null || thoughtHold && time - pressedAt < thoughtHoldDuration + thoughtSettleDuration || bootStartedAt !== null || labelChangedAt !== null || swinging || docking || seating || slackChange || readoutMoving) && !document.hidden ? requestAnimationFrame(tick2) : 0;
       if (!frame) lastFrame = 0;
     }, animate2 = function() {
       if (reducedMotion.matches) {
@@ -7373,6 +7391,7 @@
   var optionsButton = required("#options-button");
   var guestClickButton = required("#guest-click-button");
   var achievementsLink = required("#open-achievements");
+  var achievementsHref = achievementsLink.href;
   var playLink = required("#back-to-game");
   var achievementTitle = required("#achievement-title");
   var buttonLanguage = createButtonLanguage(currentLanguage());
@@ -7462,32 +7481,38 @@
   function pageFromLocation() {
     return new URLSearchParams(window.location.search).get("view") === "achievements" ? "achievements" : "game";
   }
-  function navigatePlayerPage() {
+  function navigatePlayerPage(fromToggle = false) {
     if (!isPlayerView() && currentView !== "home") return;
     const page = pageFromLocation();
     const view = page === "game" && !user && !localMode ? "home" : page;
     if (view === currentView) return;
-    show(view);
-    if (view === "game") (clickButton.disabled ? required("#main-content") : clickButton).focus();
-    if (view === "home") guestClickButton.focus();
+    show(view, fromToggle);
+    if (fromToggle) achievementsLink.focus();
+    else if (view === "game") (clickButton.disabled ? required("#main-content") : clickButton).focus();
+    else if (view === "home") guestClickButton.focus();
   }
   for (const link of [achievementsLink, playLink]) {
     link.addEventListener("click", (event) => {
       if (!isPlayerView() && currentView !== "home" || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
         return;
       event.preventDefault();
-      if (link === achievementsLink === (currentView === "achievements")) return;
+      if (link === playLink && currentView !== "achievements") return;
       window.history.pushState(null, "", link.href);
-      navigatePlayerPage();
+      navigatePlayerPage(link === achievementsLink);
     });
   }
-  window.addEventListener("popstate", navigatePlayerPage);
+  window.addEventListener("popstate", () => navigatePlayerPage());
   function showHome() {
     if (pageFromLocation() === "achievements") window.history.replaceState(null, "", playLink.href);
     show("home");
   }
   function paintAchievementTitle() {
     achievementTitle.textContent = message2(localMode || !user ? "offlineAchievements" : "achievements");
+  }
+  function paintAchievementsLink() {
+    const label = message2(currentView === "achievements" ? "game" : "achievements");
+    achievementsLink.setAttribute("aria-label", label);
+    achievementsLink.title = label;
   }
   function renderGuestAchievements() {
     try {
@@ -7498,7 +7523,7 @@
       showGameError("localLoadError");
     }
   }
-  function show(view) {
+  function show(view, fromToggle = false) {
     const changed = view !== currentView;
     if (changed) {
       for (const controller of tactileButtons.values()) controller.reset();
@@ -7516,7 +7541,10 @@
     views.achievements.hidden = view !== "achievements";
     playerStatus.hidden = !player;
     achievementsLink.hidden = !player && view !== "home";
-    achievementsLink.setAttribute("aria-current", view === "achievements" ? "page" : "false");
+    const onAchievements = view === "achievements";
+    achievementsLink.href = onAchievements ? playLink.href : achievementsHref;
+    achievementsLink.dataset.active = String(onAchievements);
+    paintAchievementsLink();
     if (changed) {
       showReset(player);
       if (view === "achievements") {
@@ -7525,7 +7553,7 @@
         else renderProgress(displayedCounters, localMode);
         paintAchievementTitle();
         paintAchievementList();
-        achievementTitle.focus();
+        if (!fromToggle) achievementTitle.focus();
       } else if (view === "game") {
         showAchievementNotices();
       } else {
@@ -8524,6 +8552,7 @@
   var paintLanguagePicker = languagePicker();
   function applyLanguage() {
     translatePage();
+    paintAchievementsLink();
     paintOptionPreferencesLanguage();
     paintOptionsNotice();
     paintOfflineCacheStatus();

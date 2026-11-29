@@ -65,7 +65,8 @@ the ring beside the day streak to see when the next day starts in your time
 zone.
 
 Open **Achievements** to see your activity and filter badges by **Earned** or
-**Locked**. Badges track milestones such as total clicks, streaks, and clicks
+**Locked**. Use the same header icon to return to the game. Badges track
+milestones such as total clicks, streaks, and clicks
 at different hours of the day. Earned badges survive breaks. Choose
 **Reveal locked requirements** if you want exact targets alongside the hints.
 
@@ -75,11 +76,12 @@ button to reach the outlet with a keyboard. Hardware badges save with your
 current local game or account. For **Rebound**, pull the button at least
 a quarter of its width (and at least 48 pixels) and release it so it springs
 back with the plug still seated. For **Hold that Thought**, press a surprise
-translation and release when the two-second meter fills. Screen readers
+translation and release when the engraved pattern reaches peak brightness. Screen readers
 announce the surprise and signal when to release.
 
-Save a click while the plug is disconnected to earn **Off-Grid**. Reconnect
-the plug to the top and bottom sockets on separate attempts to earn
+Save a click while the plug is disconnected to earn **Off-Grid**. Bring the
+plug near either socket and hold it there as the contact marks light up.
+Reconnect the plug to both sockets on separate attempts to earn
 **Parallel Outlet**. The game saves each socket visit, so you can finish
 across sessions.
 

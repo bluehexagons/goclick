@@ -274,6 +274,33 @@ test("a dangling cord ignores the button's press depth and rebound", () => {
   }
 });
 
+test("socket attraction pulls in a near miss while leaving the button and far plug free", () => {
+  const { outletSockets, projectButtonPower } = frontend({}).load("button-geometry");
+  for (const hardwareScale of [0.6, 1]) {
+    const width = 370 * hardwareScale;
+    const projectPlug = (state, dockAssist) =>
+      projectButtonPower(state, width, "unplugged", { hardwareScale, dockAssist });
+    const rest = projectPlug(idle, false);
+    for (const [socket, y] of Object.entries(outletSockets)) {
+      const near = {
+        ...idle,
+        x: 23 * hardwareScale - rest.startX,
+        y: y * hardwareScale - rest.startY,
+      };
+      const free = projectPlug(near, false);
+      const attracted = projectPlug(near, true);
+      assert.ok(free.startX > 18 * hardwareScale);
+      assert.ok(attracted.startX < free.startX);
+      assert.equal(attracted.dockSocket, socket);
+      assert.equal(attracted.endX, free.endX);
+      assert.equal(attracted.endY, free.endY);
+      assert.ok(attracted.cord.startsWith(`M ${attracted.startX} ${attracted.startY} `));
+      const far = { ...near, x: near.x + 50 };
+      assert.deepEqual(projectPlug(far, true), projectPlug(far, false));
+    }
+  }
+});
+
 test("a plugged-in slack cord sags at a distance without stretching", () => {
   const { projectButtonPower } = frontend({}).load("button-geometry");
   const pulled = { ...idle, x: 330, y: 100 };

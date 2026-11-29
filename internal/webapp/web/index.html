@@ -46,9 +46,7 @@
             class="button button-quiet header-icon achievement-nav"
             href="./?view=achievements"
             aria-label="Achievements"
-            data-i18n-aria-label="achievements"
             title="Achievements"
-            data-i18n-title="achievements"
             hidden
           >
             <svg class="achievement-icon" viewBox="0 0 48 48" aria-hidden="true">
@@ -531,10 +529,15 @@
             id="leave-immersion"
             class="button button-quiet immersion-exit"
             type="button"
-            data-i18n="leaveImmersion"
+            aria-label="Exit immersion"
+            data-i18n-aria-label="leaveImmersion"
+            title="Exit immersion"
+            data-i18n-title="leaveImmersion"
             hidden
           >
-            Exit immersion
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <use href="./icons.svg#immersion" />
+            </svg>
           </button>
           <p
             id="network-notice"
@@ -628,16 +631,9 @@
                     <circle class="outlet-screw" cy="-49" r="2" />
                     <circle class="outlet-screw" cy="49" r="2" />
                     <path class="outlet-screw-slot" d="M-1-50 1-48 M-1 48 1 50" />
-                    <g transform="translate(0 -29)">
-                      <rect
-                        class="outlet-socket"
-                        data-socket="top"
-                        x="-15"
-                        y="-12"
-                        width="30"
-                        height="24"
-                        rx="7"
-                      />
+                    <g transform="translate(0 -29)" data-socket="top">
+                      <rect class="outlet-socket" x="-15" y="-12" width="30" height="24" rx="7" />
+                      <path class="outlet-contact" d="M-20-7l2 2v10l-2 2M20-7l-2 2v10l2 2" />
                       <path class="outlet-slots" d="M-5-6v6m10-6v6" />
                       <path class="outlet-ground" d="M-3 5a3 3 0 0 1 6 0v1h-6Z" />
                     </g>
@@ -649,16 +645,9 @@
                       <rect x="-13" y="3" width="26" height="9" rx="2" />
                       <text y="7.5">RESET</text>
                     </g>
-                    <g transform="translate(0 29)">
-                      <rect
-                        class="outlet-socket"
-                        data-socket="bottom"
-                        x="-15"
-                        y="-12"
-                        width="30"
-                        height="24"
-                        rx="7"
-                      />
+                    <g transform="translate(0 29)" data-socket="bottom">
+                      <rect class="outlet-socket" x="-15" y="-12" width="30" height="24" rx="7" />
+                      <path class="outlet-contact" d="M-20-7l2 2v10l-2 2M20-7l-2 2v10l2 2" />
                       <path class="outlet-slots" d="M-5-6v6m10-6v6" />
                       <path class="outlet-ground" d="M-3 5a3 3 0 0 1 6 0v1h-6Z" />
                     </g>
