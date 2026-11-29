@@ -49,6 +49,7 @@ const signupForm = $<HTMLFormElement>("#signup-form");
 const clickButton = $<HTMLButtonElement>("#click-button");
 const enterImmersion = $<HTMLButtonElement>("#enter-immersion");
 const leaveImmersion = $<HTMLButtonElement>("#leave-immersion");
+const optionsButton = $<HTMLButtonElement>("#options-button");
 const guestClickButton = $<HTMLButtonElement>("#guest-click-button");
 const achievementsLink = $<HTMLAnchorElement>("#open-achievements");
 const playLink = $<HTMLAnchorElement>("#back-to-game");
@@ -56,6 +57,7 @@ const achievementTitle = $("#achievement-title");
 const buttonLanguage = createButtonLanguage(currentLanguage());
 const buttonLabel = $(".button-label", clickButton);
 const counterCard = $("#counter-card");
+const counterLabel = $("#counter-label");
 const playerStatus = $("#player-status");
 const networkNotice = $("#network-notice");
 const retryGameButton = $<HTMLButtonElement>("#retry-game-button");
@@ -75,6 +77,7 @@ let pingStateTimer = 0,
   pendingIndicatorTimer = 0;
 const numberAnimations = new WeakMap<HTMLElement, Animation>();
 function updateMotionShortcut() {
+  if (!motionPreference.matches && document.activeElement === motionShortcut) optionsButton.focus();
   motionShortcut.hidden = !motionPreference.matches;
 }
 updateMotionShortcut();
@@ -439,7 +442,8 @@ function updateGameControls() {
     !gameReady || signingOut || pendingClicks > 0 || !!counterLoad || localSaveReplacing;
   networkNotice.hidden = !offline || localMode;
   enterImmersion.disabled = !gameReady || !networkNotice.hidden;
-  $("#counter-label").textContent = t(localMode ? "localClicks" : "savedClicks");
+  counterLabel.textContent = t(localMode ? "localClicks" : "savedClicks");
+  counterLabel.classList.toggle("visually-hidden", !localMode);
   $(".connection-label").textContent = t(localMode ? "simPing" : "ping");
   document.querySelectorAll<HTMLButtonElement>("[data-play-local]").forEach((button) => {
     button.hidden = localMode;
@@ -1062,7 +1066,7 @@ function updateOptions() {
     paintOptionsMessage(summary, "localSaveUnavailable", requestError(caught).message);
   }
 }
-$<HTMLButtonElement>("#options-button").addEventListener("click", () => {
+optionsButton.addEventListener("click", () => {
   optionsNotice();
   replaceLocalConsent.checked = false;
   updateOptions();
@@ -1073,7 +1077,6 @@ $<HTMLButtonElement>("#close-options").addEventListener("click", () => optionsDi
 function setImmersion(enabled: boolean, restoreFocus = false) {
   if (enabled) {
     viewAnimation?.cancel();
-    optionsDialog.close();
     document.documentElement.dataset.immersion = "";
     leaveImmersion.hidden = false;
     (clickButton.disabled ? leaveImmersion : clickButton).focus();
@@ -1081,7 +1084,7 @@ function setImmersion(enabled: boolean, restoreFocus = false) {
   } else {
     delete document.documentElement.dataset.immersion;
     leaveImmersion.hidden = true;
-    if (restoreFocus) $<HTMLButtonElement>("#options-button").focus();
+    if (restoreFocus) (enterImmersion.disabled ? optionsButton : enterImmersion).focus();
   }
 }
 enterImmersion.addEventListener("click", () => {

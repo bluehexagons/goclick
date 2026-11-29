@@ -12,7 +12,7 @@
   <body>
     <a draggable="false" class="skip-link" href="#main-content" data-i18n="skip">Skip to content</a>
     <div class="shell">
-      <header class="site-header">
+      <header class="site-header game-header">
         <div class="header-brand" lang="en">
           <a draggable="false" class="brand" href="./" aria-label="Go Click home">
             <img
@@ -26,26 +26,56 @@
             Go Click
           </a>
           <div class="header-attribution">
-            <a
-              href="https://github.com/bluehexagons/goclick"
-              title="Open source · © bluehexagons"
-              aria-label="Open source · © bluehexagons"
-              >Open source</a
-            >
-            <span aria-hidden="true">·</span>
-            <a
-              href="https://github.com/bluehexagons/goclick/blob/main/LICENSE"
-              title="Apache 2.0 license"
-              aria-label="© bluehexagons · Apache 2.0 license"
-              >© bluehexagons</a
+            <a href="https://github.com/bluehexagons/goclick" title="Source code">Code</a>
+            © <a href="https://github.com/bluehexagons">bluehexagons</a>
+            <span
+              >(<a href="https://www.apache.org/licenses/LICENSE-2.0" title="Apache License 2.0"
+                >ALv2</a
+              >)</span
             >
           </div>
         </div>
-        <div class="header-actions">
+        <div
+          class="header-play"
+          role="group"
+          aria-label="Play Go Click"
+          data-i18n-aria-label="game"
+        >
+          <a
+            id="open-achievements"
+            class="button button-quiet header-icon achievement-nav"
+            href="./?view=achievements"
+            aria-label="Achievements"
+            data-i18n-aria-label="achievements"
+            title="Achievements"
+            data-i18n-title="achievements"
+            hidden
+          >
+            <svg class="achievement-icon" viewBox="0 0 48 48" aria-hidden="true">
+              <use href="./achievement-icons.svg#medal" />
+            </svg>
+          </a>
+          <button
+            id="enter-immersion"
+            class="button button-quiet header-icon"
+            type="button"
+            aria-label="Enter immersion mode"
+            data-i18n-aria-label="enterImmersion"
+            title="Enter immersion mode"
+            data-i18n-title="enterImmersion"
+            hidden
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <use href="./icons.svg#immersion" />
+            </svg>
+          </button>
+        </div>
+        <div class="header-preferences">
           <div class="language-selector" data-game-language>
             <span id="language-label" class="visually-hidden" data-i18n="language">Language</span>
             <button
               id="language-setting"
+              class="button button-quiet header-icon"
               type="button"
               aria-labelledby="language-label language-name"
               aria-haspopup="menu"
@@ -57,16 +87,44 @@
               <svg class="language-flag" viewBox="0 0 512 512" aria-hidden="true">
                 <use id="language-flag" href="./language-flags.svg#gb" />
               </svg>
-              <bdi id="language-name" lang="en" dir="ltr">English</bdi>
-              <svg class="icon language-chevron" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m8 10 4 4 4-4" />
-              </svg>
+              <bdi id="language-name" class="visually-hidden" lang="en" dir="ltr">English</bdi>
             </button>
             <div id="language-menu" role="menu" aria-labelledby="language-label" hidden></div>
           </div>
+          <div
+            class="header-audio"
+            role="group"
+            aria-label="Sound"
+            data-i18n-aria-label="soundHeading"
+          >
+            <button
+              id="sound-toggle"
+              class="button button-quiet header-icon sound-toggle"
+              type="button"
+              aria-label="Sound effects"
+              aria-pressed="false"
+              title="Sound off · Turn on sound effects"
+            >
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="./icons.svg#speaker" />
+                <path class="sound-waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+                <path class="sound-muted" d="m16 9 6 6m0-6-6 6" />
+              </svg>
+            </button>
+            <div id="quick-sound-control" class="quick-sound-control" hidden>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="./icons.svg#sound-profile" />
+              </svg>
+              <select
+                id="quick-sound-profile"
+                data-i18n-aria-label="soundProfile"
+                aria-label="Sound profile"
+              ></select>
+            </div>
+          </div>
           <button
             id="motion-shortcut"
-            class="button button-quiet motion-shortcut"
+            class="button button-quiet header-icon"
             type="button"
             aria-label="Turn on motion effects"
             data-i18n-aria-label="motion"
@@ -79,32 +137,8 @@
             </svg>
           </button>
           <button
-            id="sound-toggle"
-            class="button button-quiet sound-toggle"
-            type="button"
-            aria-label="Sound effects"
-            aria-pressed="false"
-            title="Sound off · Turn on sound effects"
-          >
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <use href="./icons.svg#speaker" />
-              <path class="sound-waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
-              <path class="sound-muted" d="m16 9 6 6m0-6-6 6" />
-            </svg>
-          </button>
-          <div id="quick-sound-control" class="quick-sound-control" hidden>
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <use href="./icons.svg#sound-profile" />
-            </svg>
-            <select
-              id="quick-sound-profile"
-              data-i18n-aria-label="soundProfile"
-              aria-label="Sound profile"
-            ></select>
-          </div>
-          <button
             id="options-button"
-            class="button button-quiet options-button"
+            class="button button-quiet header-icon"
             type="button"
             aria-label="Options"
             data-i18n-aria-label="options"
@@ -116,42 +150,44 @@
             </svg>
           </button>
         </div>
-        <div class="header-navigation">
-          <a
-            id="open-achievements"
-            class="button button-quiet achievement-nav"
-            href="./?view=achievements"
-            hidden
-          >
-            <svg class="achievement-icon" viewBox="0 0 48 48" aria-hidden="true">
-              <use href="./achievement-icons.svg#medal" />
-            </svg>
-            <span data-i18n="achievements">Achievements</span>
-          </a>
+        <div class="header-account">
           <nav
             id="guest-nav"
-            class="nav-actions"
             aria-label="Account"
             data-i18n-aria-label="account"
             data-game-language
             hidden
           >
-            <button class="button button-quiet" type="button" data-view="login" data-i18n="signIn">
-              Sign in
+            <button
+              class="button button-quiet header-icon"
+              type="button"
+              data-view="login"
+              aria-label="Sign in"
+              data-i18n-aria-label="signIn"
+              title="Sign in"
+              data-i18n-title="signIn"
+            >
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="./icons.svg#login" />
+              </svg>
             </button>
             <button
-              class="button button-small"
+              class="button button-quiet header-icon"
               type="button"
               data-view="signup"
-              data-i18n="createAccount"
+              aria-label="Create account"
+              data-i18n-aria-label="createAccount"
+              title="Create account"
+              data-i18n-title="createAccount"
             >
-              Create account
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="./icons.svg#add-player" />
+              </svg>
             </button>
           </nav>
           <nav
             id="user-nav"
             data-game-language
-            class="nav-actions"
             aria-label="Account"
             data-i18n-aria-label="account"
             hidden
@@ -160,7 +196,7 @@
             <a
               draggable="false"
               id="admin-link"
-              class="button header-admin"
+              class="button button-quiet header-icon header-admin"
               href="/admin"
               aria-label="Admin"
               data-i18n-aria-label="admin"
@@ -174,36 +210,37 @@
             </a>
             <button
               id="logout-button"
-              class="button button-quiet"
+              class="button button-quiet header-icon"
               type="button"
               aria-label="Sign out"
               data-i18n-aria-label="signOut"
               title="Sign out"
               data-i18n-title="signOut"
-              data-i18n="signOut"
             >
-              Sign out
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="./icons.svg#logout" />
+              </svg>
             </button>
           </nav>
           <nav
             id="local-nav"
             data-game-language
-            class="nav-actions"
             aria-label="Local game"
             data-i18n-aria-label="localGame"
             hidden
           >
             <button
               id="leave-local"
-              class="button button-quiet"
+              class="button button-quiet header-icon"
               type="button"
               aria-label="Back online"
               data-i18n-aria-label="backOnline"
               title="Back online"
               data-i18n-title="backOnline"
-              data-i18n="backOnline"
             >
-              Back online
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="./icons.svg#globe" />
+              </svg>
             </button>
           </nav>
         </div>
@@ -285,6 +322,9 @@
             </div>
           </div>
           <p class="home-signup">
+            <button class="text-link" type="button" data-view="login" data-i18n="signIn">
+              Sign in
+            </button>
             <button class="text-link" type="button" data-view="signup" data-i18n="createAccount">
               Create account
             </button>
@@ -509,7 +549,7 @@
           <div class="play-layout">
             <div id="counter-card" class="counter-card">
               <div class="counter-total" role="group" aria-labelledby="counter-label">
-                <span id="counter-label" class="counter-label">Saved clicks</span>
+                <span id="counter-label" class="counter-label visually-hidden">Saved clicks</span>
                 <p id="click-count" class="counter-value" aria-live="polite">0</p>
                 <span id="pending-clicks" class="pending-count" hidden></span>
               </div>
@@ -940,15 +980,6 @@
           </section>
           <section class="options-section" aria-labelledby="appearance-options-title">
             <h2 id="appearance-options-title" data-i18n="appearance">Appearance</h2>
-            <button
-              id="enter-immersion"
-              class="button button-quiet"
-              type="button"
-              data-i18n="enterImmersion"
-              hidden
-            >
-              Enter immersion mode
-            </button>
             <div class="option-field">
               <label for="motion-setting" data-i18n="motionSetting">Motion</label>
               <select id="motion-setting">

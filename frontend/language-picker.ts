@@ -36,9 +36,17 @@ export function languagePicker() {
     return button;
   });
 
+  function fitMenu() {
+    if (menu.hidden) return;
+    // Leave room for two rows so a short viewport can scroll the menu into view.
+    const space = Math.max(72, window.innerHeight - menu.getBoundingClientRect().top - 8);
+    menu.style.setProperty("--language-menu-space", `${space}px`);
+  }
+
   function open(index: number) {
     menu.hidden = false;
     trigger.setAttribute("aria-expanded", "true");
+    fitMenu();
     options[index]!.focus();
   }
 
@@ -107,6 +115,7 @@ export function languagePicker() {
   }
   document.addEventListener("focusin", dismissOutside);
   document.addEventListener("pointerdown", dismissOutside);
+  window.addEventListener("resize", fitMenu);
 
   return () => {
     const selected = languages.find(({ code }) => code === currentLanguage())!;

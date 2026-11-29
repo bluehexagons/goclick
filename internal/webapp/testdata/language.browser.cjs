@@ -69,15 +69,20 @@ async function checkLanguage(page, baseURL) {
     "English account forms are missing their language",
   );
 
-  async function checkHeader(width, allowToolbarWrap = false) {
+  async function checkHeader(width) {
     const header = await page.locator(".site-header").evaluate((element) => {
       const brand = element.querySelector(".header-brand").getBoundingClientRect();
-      const controls = element.querySelector(".header-actions").getBoundingClientRect();
+      const play = element.querySelector(".header-play").getBoundingClientRect();
+      const preferences = element.querySelector(".header-preferences").getBoundingClientRect();
+      const account = element.querySelector(".header-account").getBoundingClientRect();
+      const sameRow = (a, b) => Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)) < 1;
       const targets = [...element.querySelectorAll("a, button")].filter(
         (target) => target.getClientRects().length,
       );
       return {
-        aligned: Math.abs(brand.top + brand.height / 2 - (controls.top + controls.height / 2)) < 1,
+        aligned: sameRow(brand, play) && sameRow(preferences, account),
+        compact: !sameRow(brand, preferences),
+        accountAtEdge: Math.abs(account.right - element.getBoundingClientRect().right) < 1,
         fits: targets.every((target) => {
           const rect = target.getBoundingClientRect();
           return rect.left >= 0 && rect.right <= innerWidth;
@@ -85,7 +90,9 @@ async function checkLanguage(page, baseURL) {
       };
     });
     ensure(header.fits, `Header controls overflow at ${width}px`);
-    ensure(allowToolbarWrap || header.aligned, `Header toolbar wraps at ${width}px`);
+    ensure(header.aligned, `Header groups are misaligned at ${width}px`);
+    ensure(header.compact === width <= 700, `Unexpected header row count at ${width}px`);
+    ensure(header.accountAtEdge, `Account actions leave the right edge at ${width}px`);
   }
   async function choose(code) {
     await selector.click();
@@ -101,21 +108,12 @@ async function checkLanguage(page, baseURL) {
       `Create account is hidden at ${width}px`,
     );
   }
-  const guestRows = await page.locator(".header-navigation").evaluate((navigation) => {
-    const controls = [...navigation.querySelectorAll("#open-achievements, #guest-nav button")];
-    const rects = controls.map((control) => control.getBoundingClientRect());
-    return (
-      Math.max(...rects.map((rect) => rect.top)) < Math.min(...rects.map((rect) => rect.bottom))
-    );
-  });
-  ensure(guestRows, "French guest navigation wraps to an extra row at 320px");
-
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
   for (const width of [320, 521, 550, 601]) {
     await page.setViewportSize({ width, height: 400 });
-    await checkHeader(width, true);
+    await checkHeader(width);
     await selector.press("ArrowDown");
     const menuFits = await menu.evaluate((element) => {
       const rect = element.getBoundingClientRect();
@@ -139,24 +137,16 @@ async function checkLanguage(page, baseURL) {
       await selector.click();
       const layout = await menu.evaluate((menu) => {
         const trigger = document.querySelector("#language-setting");
-        const triggerBounds = trigger.getBoundingClientRect();
-        const toolbarBounds = trigger.closest(".header-actions").getBoundingClientRect();
+        const preferences = trigger.closest(".header-preferences");
+        const headerBounds = trigger.closest(".site-header").getBoundingClientRect();
+        const toolbarBounds = preferences.getBoundingClientRect();
         const menuBounds = menu.getBoundingClientRect();
-        const compact =
-          getComputedStyle(trigger.closest(".language-selector")).position === "static";
+        const compact = getComputedStyle(preferences).position === "static";
         const selected = menu.querySelector('[aria-checked="true"]');
-        const labelX = trigger.querySelector("bdi").getBoundingClientRect().left;
-        const flagX = trigger.querySelector("svg").getBoundingClientRect().left;
         return {
           aligned: compact
-            ? Math.abs(toolbarBounds.right - menuBounds.right) < 1
-            : Math.abs(triggerBounds.left - menuBounds.left) < 1 &&
-              Math.abs(triggerBounds.right - menuBounds.right) < 1 &&
-              [...menu.querySelectorAll("button")].every(
-                (row) =>
-                  Math.abs(row.querySelector("bdi").getBoundingClientRect().left - labelX) < 1 &&
-                  Math.abs(row.querySelector("svg").getBoundingClientRect().left - flagX) < 1,
-              ),
+            ? Math.abs(headerBounds.left - menuBounds.left) < 1
+            : Math.abs(toolbarBounds.right - menuBounds.right) < 1,
           fits: menuBounds.left >= 0 && menuBounds.right <= innerWidth,
           selected: selected?.value,
           flag: trigger.querySelector("use").getAttribute("href"),

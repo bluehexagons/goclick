@@ -763,6 +763,17 @@ test("losing the online connection exits immersion and exposes the pause notice"
   assert.equal(h.element("#enter-immersion").disabled, true);
 });
 
+test("leaving immersion with Escape returns focus to its main-screen button", async () => {
+  const h = await harness();
+  const enter = h.element("#enter-immersion");
+  assert.equal(enter.hidden, false);
+  enter.fire("click");
+  assert.equal(h.document.activeElement, h.element("#click-button"));
+  h.document.fire("keydown", { key: "Escape" });
+  assert.equal(h.document.documentElement.dataset.immersion, undefined);
+  assert.equal(h.document.activeElement, enter);
+});
+
 test("a click finishing while offline does not re-enable the button", async () => {
   const h = await harness();
   const click = deferred();
@@ -1615,6 +1626,7 @@ test("changing game language preserves pending clicks, ordering and account iden
 test("saved game language applies on boot and cross-tab updates do not make account requests", async () => {
   const h = await harness({ storage: [["goclick.language.v1", "de"]] });
   assert.equal(h.element("#counter-label").textContent, "Gespeicherte Klicks");
+  assert.equal(h.element("#counter-label").classList.contains("visually-hidden"), true);
   h.storage.set("goclick.language.v1", "ja");
   h.window.fire("storage", { key: "goclick.language.v1" });
   assert.equal(h.element("#counter-label").textContent, "保存済みクリック");

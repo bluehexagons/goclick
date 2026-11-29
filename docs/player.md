@@ -15,8 +15,8 @@ unavailable, keep the loaded tab open to play while disconnected.
 - **Sound** — Effects start off. Use the speaker in the header to turn them on.
   Pick a profile next to the speaker. **Options** also lets you adjust volume
   and room reverb or preview a sound without adding a click.
-- **Immersion** — In **Options**, choose **Enter immersion mode** to play with
-  just the button scene visible. Select **Exit immersion** or press Escape to
+- **Immersion** — Use the framed button icon next to **Achievements** to play
+  with just the button scene visible. Select **Exit immersion** or press Escape to
   restore the interface. If a click can’t be saved or your online connection
   drops, the game returns to the full interface and shows the recovery message.
 - **Motion** — Choose **Auto** to follow your device's setting, **Reduced** for

@@ -6749,9 +6749,15 @@
       menu.append(button);
       return button;
     });
+    function fitMenu() {
+      if (menu.hidden) return;
+      const space = Math.max(72, window.innerHeight - menu.getBoundingClientRect().top - 8);
+      menu.style.setProperty("--language-menu-space", `${space}px`);
+    }
     function open(index) {
       menu.hidden = false;
       trigger.setAttribute("aria-expanded", "true");
+      fitMenu();
       options[index].focus();
     }
     function close(restoreFocus = false) {
@@ -6809,6 +6815,7 @@
     }
     document.addEventListener("focusin", dismissOutside);
     document.addEventListener("pointerdown", dismissOutside);
+    window.addEventListener("resize", fitMenu);
     return () => {
       const selected = languages.find(({ code }) => code === currentLanguage());
       selectedFlag.setAttribute("href", flagHref(selected.flag));
@@ -7363,6 +7370,7 @@
   var clickButton = required("#click-button");
   var enterImmersion = required("#enter-immersion");
   var leaveImmersion = required("#leave-immersion");
+  var optionsButton = required("#options-button");
   var guestClickButton = required("#guest-click-button");
   var achievementsLink = required("#open-achievements");
   var playLink = required("#back-to-game");
@@ -7370,6 +7378,7 @@
   var buttonLanguage = createButtonLanguage(currentLanguage());
   var buttonLabel = required(".button-label", clickButton);
   var counterCard = required("#counter-card");
+  var counterLabel = required("#counter-label");
   var playerStatus = required("#player-status");
   var networkNotice = required("#network-notice");
   var retryGameButton = required("#retry-game-button");
@@ -7388,6 +7397,7 @@
   var pendingIndicatorTimer = 0;
   var numberAnimations = /* @__PURE__ */ new WeakMap();
   function updateMotionShortcut() {
+    if (!motionPreference.matches && document.activeElement === motionShortcut) optionsButton.focus();
     motionShortcut.hidden = !motionPreference.matches;
   }
   updateMotionShortcut();
@@ -7687,7 +7697,8 @@
     required("#share-stats").disabled = !gameReady || signingOut || pendingClicks > 0 || !!counterLoad || localSaveReplacing;
     networkNotice.hidden = !offline || localMode;
     enterImmersion.disabled = !gameReady || !networkNotice.hidden;
-    required("#counter-label").textContent = message2(localMode ? "localClicks" : "savedClicks");
+    counterLabel.textContent = message2(localMode ? "localClicks" : "savedClicks");
+    counterLabel.classList.toggle("visually-hidden", !localMode);
     required(".connection-label").textContent = message2(localMode ? "simPing" : "ping");
     document.querySelectorAll("[data-play-local]").forEach((button) => {
       button.hidden = localMode;
@@ -8248,7 +8259,7 @@
       paintOptionsMessage(summary, "localSaveUnavailable", requestError(caught).message);
     }
   }
-  required("#options-button").addEventListener("click", () => {
+  optionsButton.addEventListener("click", () => {
     optionsNotice();
     replaceLocalConsent.checked = false;
     updateOptions();
@@ -8259,7 +8270,6 @@
   function setImmersion(enabled2, restoreFocus = false) {
     if (enabled2) {
       viewAnimation?.cancel();
-      optionsDialog.close();
       document.documentElement.dataset.immersion = "";
       leaveImmersion.hidden = false;
       (clickButton.disabled ? leaveImmersion : clickButton).focus();
@@ -8267,7 +8277,7 @@
     } else {
       delete document.documentElement.dataset.immersion;
       leaveImmersion.hidden = true;
-      if (restoreFocus) required("#options-button").focus();
+      if (restoreFocus) (enterImmersion.disabled ? optionsButton : enterImmersion).focus();
     }
   }
   enterImmersion.addEventListener("click", () => {
