@@ -3,8 +3,8 @@ module github.com/bluehexagons/goclick
 go 1.27.4
 
 require (
-	golang.org/x/crypto v0.59.0
-	modernc.org/sqlite v1.63.0
+	golang.org/x/crypto v0.60.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
