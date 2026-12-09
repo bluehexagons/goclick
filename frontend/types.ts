@@ -148,6 +148,7 @@ export interface Activity {
   action: string;
   occurred_at: string;
   click_count: number | null;
+  clicks?: number;
 }
 export interface Audit {
   id: string;

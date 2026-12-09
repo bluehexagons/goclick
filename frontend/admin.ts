@@ -43,6 +43,18 @@ const actionName: Record<string, string> = {
   password_set: "Password set by operator",
 };
 type Tab = "overview" | "players" | "activity" | "backups";
+type ActivityView = "summary" | "accounts" | "raw";
+const activityHints: Record<ActivityView, string> = {
+  summary:
+    "One click summary per player and UTC day. Includes account events from the same seven days.",
+  accounts: "Recorded signups and sign-ins across all dates.",
+  raw: "Recorded signups, sign-ins, and individual clicks across all dates.",
+};
+const emptyActivity: Record<ActivityView, string> = {
+  summary: "No activity recorded in the last seven UTC days.",
+  accounts: "No recorded account events.",
+  raw: "No recorded activity yet.",
+};
 let tab: Tab = "overview";
 let playersPage = 1,
   activityPage = 1,
@@ -50,6 +62,7 @@ let playersPage = 1,
   detailActivityPage = 1,
   detailEntityPage = 1;
 let selectedPlayer: string | null = null;
+let activityFilter: { view: ActivityView; userID: string } = { view: "summary", userID: "" };
 let detailGeneration = 0,
   restoring = false;
 const pendingReads = new Map<string, AbortController>();
@@ -146,6 +159,7 @@ function pager(
   page: number,
   total: number,
   onPage: (page: number) => Promise<void>,
+  onError = report,
 ) {
   const element = $(selector);
   const focused = Array.from(element.children).findIndex(
@@ -164,7 +178,7 @@ function pager(
     const button = node("button", "button button-quiet", label);
     button.type = "button";
     button.disabled = disabled;
-    button.addEventListener("click", () => onPage(next).catch(report));
+    button.addEventListener("click", () => onPage(next).catch(onError));
     buttons.push(button);
   }
   element.replaceChildren(summary, ...buttons);
@@ -182,10 +196,23 @@ function pager(
 function report(error: unknown) {
   notice("#admin-error", requestError(error).message, true);
 }
+function reportDetail(error: unknown) {
+  notice("#detail-error", requestError(error).message, true);
+}
+function activityLabel(event: Activity) {
+  if (event.clicks) return `${number(event.clicks)} ${event.clicks === 1 ? "click" : "clicks"}`;
+  return actionName[event.action] || event.action;
+}
+function activityURL(view: ActivityView, userID: string, page: number, limit?: number) {
+  const query = new URLSearchParams({ view, page: String(page) });
+  if (userID) query.set("user_id", userID);
+  if (limit) query.set("limit", String(limit));
+  return `/api/admin/activity?${query}`;
+}
 async function loadOverview() {
   const [stats, recent] = await Promise.all([
     request<Overview>("/api/admin/overview"),
-    request<Page<Activity>>("/api/admin/activity?limit=6"),
+    request<Page<Activity>>(activityURL("summary", "", 1, 6)),
   ]);
   $("#metric-players").textContent = number(stats.players);
   $("#metric-admins").textContent =
@@ -214,7 +241,7 @@ async function loadOverview() {
   }
   const feed = $("#recent-activity");
   feed.replaceChildren();
-  if (!recent.items.length) feed.append(node("p", "muted", "No recorded activity yet."));
+  if (!recent.items.length) feed.append(node("p", "muted", emptyActivity.summary));
   for (const event of recent.items) {
     const item = node("div", "activity-item");
     const who = node("div", "activity-who");
@@ -223,7 +250,7 @@ async function loadOverview() {
     const identity = node("div");
     identity.append(
       playerButton({ id: event.user_id, username: event.username }),
-      node("div", "activity-action", actionName[event.action] || event.action),
+      node("div", "activity-action", activityLabel(event)),
     );
     who.append(symbol, identity);
     item.append(who, node("span", "muted", date(event.occurred_at)));
@@ -263,28 +290,35 @@ async function loadPlayers() {
     await loadPlayers();
   });
 }
-function activityRows(selector: string, items: Activity[], includePlayer: boolean) {
+function activityRows(
+  selector: string,
+  items: Activity[],
+  includePlayer: boolean,
+  view: ActivityView,
+) {
   const body = $(selector);
   body.replaceChildren();
-  if (!items.length) emptyRow(body, includePlayer ? 4 : 3, "No recorded activity yet.");
+  if (!items.length) emptyRow(body, includePlayer ? 4 : 3, emptyActivity[view]);
   for (const event of items) {
     const row = node("tr");
     if (includePlayer)
       cell(row, "").append(playerButton({ id: event.user_id, username: event.username }));
-    cell(row, actionName[event.action] || event.action);
+    const day = event.clicks
+      ? `${parseStoredTimestamp(event.occurred_at).toISOString().slice(0, 10)} UTC`
+      : undefined;
+    cell(row, activityLabel(event), day);
     cell(row, event.click_count == null ? "—" : number(event.click_count));
     cell(row, date(event.occurred_at));
     body.append(row);
   }
 }
 async function loadActivity() {
-  const page = activityPage,
-    query = new URLSearchParams({ page: String(page) });
-  if ($<HTMLInputElement>("#activity-user").value)
-    query.set("user_id", $<HTMLInputElement>("#activity-user").value);
-  const data = await latestRead<Page<Activity>>("activity", `/api/admin/activity?${query}`);
+  const page = activityPage;
+  const { view, userID } = activityFilter;
+  const data = await latestRead<Page<Activity>>("activity", activityURL(view, userID, page));
   if (!data) return;
-  activityRows("#activity-rows", data.items, true);
+  $("#activity-hint").textContent = activityHints[view];
+  activityRows("#activity-rows", data.items, true, view);
   pager("#activity-pager", page, data.total, async (page) => {
     activityPage = page;
     await loadActivity();
@@ -391,17 +425,26 @@ function selectTab(next: Tab) {
   refresh();
 }
 async function detailActivity(generation: number) {
-  const page = detailActivityPage,
-    data = await latestRead<Page<Activity>>(
-      "detail-activity",
-      `/api/admin/activity?user_id=${selectedPlayer}&page=${page}`,
-    );
+  if (generation !== detailGeneration || !selectedPlayer) return;
+  const page = detailActivityPage;
+  const view = $<HTMLSelectElement>("#detail-activity-view").value as ActivityView;
+  const data = await latestRead<Page<Activity>>(
+    "detail-activity",
+    activityURL(view, selectedPlayer, page),
+  );
   if (!data || generation !== detailGeneration) return;
-  activityRows("#detail-activity", data.items, false);
-  pager("#detail-activity-pager", page, data.total, async (page) => {
-    detailActivityPage = page;
-    await detailActivity(generation);
-  });
+  $("#detail-activity-hint").textContent = activityHints[view];
+  activityRows("#detail-activity", data.items, false, view);
+  pager(
+    "#detail-activity-pager",
+    page,
+    data.total,
+    async (page) => {
+      detailActivityPage = page;
+      await detailActivity(generation);
+    },
+    reportDetail,
+  );
 }
 async function detailEntities(generation: number) {
   const page = detailEntityPage,
@@ -458,6 +501,8 @@ function renderPlayerAchievements({ counters }: AdminPlayerDetail) {
 async function openPlayer(id: string) {
   selectedPlayer = id;
   detailActivityPage = detailEntityPage = 1;
+  $<HTMLSelectElement>("#detail-activity-view").value = "summary";
+  $("#detail-activity-hint").textContent = activityHints.summary;
   const generation = ++detailGeneration;
   $("#detail-title").textContent = "Loading player…";
   $("#detail-content").hidden = true;
@@ -623,10 +668,20 @@ $<HTMLFormElement>("#player-search").addEventListener("submit", (event) => {
   playersPage = 1;
   loadPlayers().catch(report);
 });
-$<HTMLFormElement>("#activity-filter").addEventListener("submit", (event) => {
+$<HTMLFormElement>("#activity-filter").addEventListener("submit", async (event) => {
   event.preventDefault();
   activityPage = 1;
-  loadActivity().catch(report);
+  activityFilter = {
+    view: $<HTMLSelectElement>("#activity-view").value as ActivityView,
+    userID: $<HTMLInputElement>("#activity-user").value.trim(),
+  };
+  notice("#admin-error", "");
+  await loadActivity().catch(report);
+});
+$<HTMLSelectElement>("#detail-activity-view").addEventListener("change", () => {
+  detailActivityPage = 1;
+  notice("#detail-error", "");
+  return detailActivity(detailGeneration).catch(reportDetail);
 });
 $<HTMLButtonElement>("#close-detail").addEventListener("click", () =>
   $<HTMLDialogElement>("#player-dialog").close(),

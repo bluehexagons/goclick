@@ -131,7 +131,17 @@ func TestAdminPlayerStatsResponsesAndFilters(t *testing.T) {
 	if len(activity.Items) != 1 || activity.Items[0].UserID != id || activity.Items[0].Action != "click" || activity.Total != 3 {
 		t.Fatalf("activity: %+v", activity)
 	}
-	for _, path := range []string{"/api/admin/players?page=0", "/api/admin/players?limit=101", "/api/admin/players?sort=DROP%20TABLE%20users", "/api/admin/players/nope", "/api/admin/activity?user_id=-1"} {
+	response = jsonRequest(t, client, "GET", "http://goclick.test/api/admin/activity?view=summary&limit=1", nil, nil)
+	decodeResponse(t, response, &activity)
+	if len(activity.Items) != 1 || activity.Items[0].Clicks != 1 || activity.Total != 3 {
+		t.Fatalf("activity summary: %+v", activity)
+	}
+	response = jsonRequest(t, client, "GET", "http://goclick.test/api/admin/activity?view=accounts&user_id=1", nil, nil)
+	decodeResponse(t, response, &activity)
+	if len(activity.Items) != 2 || activity.Items[0].Action != "sign_in" || activity.Items[1].Action != "signup" || activity.Total != 2 {
+		t.Fatalf("account events: %+v", activity)
+	}
+	for _, path := range []string{"/api/admin/players?page=0", "/api/admin/players?limit=101", "/api/admin/players?sort=DROP%20TABLE%20users", "/api/admin/players/nope", "/api/admin/activity?user_id=-1", "/api/admin/activity?view=unexpected"} {
 		response := jsonRequest(t, client, "GET", "http://goclick.test"+path, nil, nil)
 		if response.StatusCode != 400 {
 			t.Fatalf("invalid query %s = %d", path, response.StatusCode)

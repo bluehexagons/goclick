@@ -72,11 +72,20 @@ the past seven UTC days. The player list supports username/email search,
 pagination, sorting by last click, clicks, or username, and the last recorded
 sign-in. Player details show account timestamps, email, active session count,
 click totals, streak records, earned achievements, and progress toward locked
-achievements. They also show recorded activity and paginated Rails entities from either
-archive format. JSON archive rows identify their source and show omitted row timestamps as unavailable.
+achievements. They also show recorded activity and paginated Rails entities from
+either archive format. JSON archive rows identify their source and show omitted
+row timestamps as unavailable.
 The panel displays timestamps in your browser's timezone. Legacy timestamps
 without an offset are interpreted as UTC, matching the server's native backup
 parser.
+
+The overview, Activity tab, and player details group clicks by player and UTC
+day for today and the previous six days. Each summary shows the recorded click
+count for that day and the player's all-time total at the last recorded click in
+the group. Signup and sign-in events stay visible as individual rows. Use
+**Account events** to browse signups and sign-ins across all dates, or **All
+events** to inspect individual clicks. The Activity tab can filter any view by
+player ID.
 
 Signup, sign-in, and click activity is recorded transactionally with the related
 operation. Activity history starts with this release; earlier clicks are still
@@ -164,10 +173,14 @@ The database and native backup formats retain their existing integer IDs.
 | GET | `/api/admin/players` | Player list; `q` search and `sort=recent\|clicks\|username` |
 | GET | `/api/admin/players/{id}` | Player account details, active session count, counters and achievement progress |
 | GET | `/api/admin/players/{id}/entities` | Paginated lossless Rails entity archive |
-| GET | `/api/admin/activity` | Paginated events; optional `user_id` |
+| GET | `/api/admin/activity` | Paginated events; optional `user_id` and `view=raw\|summary\|accounts` (default `raw`) |
 | GET | `/api/admin/audit` | Paginated administrative history |
 | POST | `/api/admin/backups/export` | SQLite download; JSON `{ "password": "..." }` |
 | POST | `/api/admin/backups/restore` | Multipart `password`, `confirmation=RESTORE`, `backup`; Go Click SQLite only |
+
+In the `summary` view, click items include a `clicks` field with the number of
+click events grouped into that row. The existing `click_count` field is the
+player's saved all-time total at the event. Pagination counts displayed rows.
 
 Mutations keep the server's cross-origin protection and security headers.
 Downloads and admin pages use `Cache-Control: no-store`. Audit history records

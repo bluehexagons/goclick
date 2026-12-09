@@ -587,6 +587,16 @@
     rails_import: "Rails players imported",
     password_set: "Password set by operator"
   };
+  var activityHints = {
+    summary: "One click summary per player and UTC day. Includes account events from the same seven days.",
+    accounts: "Recorded signups and sign-ins across all dates.",
+    raw: "Recorded signups, sign-ins, and individual clicks across all dates."
+  };
+  var emptyActivity = {
+    summary: "No activity recorded in the last seven UTC days.",
+    accounts: "No recorded account events.",
+    raw: "No recorded activity yet."
+  };
   var tab = "overview";
   var playersPage = 1;
   var activityPage = 1;
@@ -594,6 +604,7 @@
   var detailActivityPage = 1;
   var detailEntityPage = 1;
   var selectedPlayer = null;
+  var activityFilter = { view: "summary", userID: "" };
   var detailGeneration = 0;
   var restoring = false;
   var pendingReads = /* @__PURE__ */ new Map();
@@ -670,7 +681,7 @@
     row.append(td);
     return td;
   }
-  function pager(selector, page, total, onPage) {
+  function pager(selector, page, total, onPage, onError = report) {
     const element = required(selector);
     const focused = Array.from(element.children).findIndex(
       (child) => child === document.activeElement
@@ -688,7 +699,7 @@
       const button = node("button", "button button-quiet", label);
       button.type = "button";
       button.disabled = disabled;
-      button.addEventListener("click", () => onPage(next).catch(report));
+      button.addEventListener("click", () => onPage(next).catch(onError));
       buttons.push(button);
     }
     element.replaceChildren(summary, ...buttons);
@@ -705,10 +716,23 @@
   function report(error) {
     notice("#admin-error", requestError(error).message, true);
   }
+  function reportDetail(error) {
+    notice("#detail-error", requestError(error).message, true);
+  }
+  function activityLabel(event) {
+    if (event.clicks) return `${number(event.clicks)} ${event.clicks === 1 ? "click" : "clicks"}`;
+    return actionName[event.action] || event.action;
+  }
+  function activityURL(view, userID, page, limit) {
+    const query = new URLSearchParams({ view, page: String(page) });
+    if (userID) query.set("user_id", userID);
+    if (limit) query.set("limit", String(limit));
+    return `/api/admin/activity?${query}`;
+  }
   async function loadOverview() {
     const [stats, recent] = await Promise.all([
       request2("/api/admin/overview"),
-      request2("/api/admin/activity?limit=6")
+      request2(activityURL("summary", "", 1, 6))
     ]);
     required("#metric-players").textContent = number(stats.players);
     required("#metric-admins").textContent = `${number(stats.admins)} administrator${stats.admins === 1 ? "" : "s"}`;
@@ -736,7 +760,7 @@
     }
     const feed = required("#recent-activity");
     feed.replaceChildren();
-    if (!recent.items.length) feed.append(node("p", "muted", "No recorded activity yet."));
+    if (!recent.items.length) feed.append(node("p", "muted", emptyActivity.summary));
     for (const event of recent.items) {
       const item = node("div", "activity-item");
       const who = node("div", "activity-who");
@@ -745,7 +769,7 @@
       const identity = node("div");
       identity.append(
         playerButton({ id: event.user_id, username: event.username }),
-        node("div", "activity-action", actionName[event.action] || event.action)
+        node("div", "activity-action", activityLabel(event))
       );
       who.append(symbol, identity);
       item.append(who, node("span", "muted", date(event.occurred_at)));
@@ -784,27 +808,28 @@
       await loadPlayers();
     });
   }
-  function activityRows(selector, items, includePlayer) {
+  function activityRows(selector, items, includePlayer, view) {
     const body = required(selector);
     body.replaceChildren();
-    if (!items.length) emptyRow(body, includePlayer ? 4 : 3, "No recorded activity yet.");
+    if (!items.length) emptyRow(body, includePlayer ? 4 : 3, emptyActivity[view]);
     for (const event of items) {
       const row = node("tr");
       if (includePlayer)
         cell(row, "").append(playerButton({ id: event.user_id, username: event.username }));
-      cell(row, actionName[event.action] || event.action);
+      const day = event.clicks ? `${parseStoredTimestamp(event.occurred_at).toISOString().slice(0, 10)} UTC` : void 0;
+      cell(row, activityLabel(event), day);
       cell(row, event.click_count == null ? "\u2014" : number(event.click_count));
       cell(row, date(event.occurred_at));
       body.append(row);
     }
   }
   async function loadActivity() {
-    const page = activityPage, query = new URLSearchParams({ page: String(page) });
-    if (required("#activity-user").value)
-      query.set("user_id", required("#activity-user").value);
-    const data = await latestRead("activity", `/api/admin/activity?${query}`);
+    const page = activityPage;
+    const { view, userID } = activityFilter;
+    const data = await latestRead("activity", activityURL(view, userID, page));
     if (!data) return;
-    activityRows("#activity-rows", data.items, true);
+    required("#activity-hint").textContent = activityHints[view];
+    activityRows("#activity-rows", data.items, true, view);
     pager("#activity-pager", page, data.total, async (page2) => {
       activityPage = page2;
       await loadActivity();
@@ -901,16 +926,26 @@
     refresh();
   }
   async function detailActivity(generation) {
-    const page = detailActivityPage, data = await latestRead(
+    if (generation !== detailGeneration || !selectedPlayer) return;
+    const page = detailActivityPage;
+    const view = required("#detail-activity-view").value;
+    const data = await latestRead(
       "detail-activity",
-      `/api/admin/activity?user_id=${selectedPlayer}&page=${page}`
+      activityURL(view, selectedPlayer, page)
     );
     if (!data || generation !== detailGeneration) return;
-    activityRows("#detail-activity", data.items, false);
-    pager("#detail-activity-pager", page, data.total, async (page2) => {
-      detailActivityPage = page2;
-      await detailActivity(generation);
-    });
+    required("#detail-activity-hint").textContent = activityHints[view];
+    activityRows("#detail-activity", data.items, false, view);
+    pager(
+      "#detail-activity-pager",
+      page,
+      data.total,
+      async (page2) => {
+        detailActivityPage = page2;
+        await detailActivity(generation);
+      },
+      reportDetail
+    );
   }
   async function detailEntities(generation) {
     const page = detailEntityPage, data = await latestRead(
@@ -966,6 +1001,8 @@
   async function openPlayer(id) {
     selectedPlayer = id;
     detailActivityPage = detailEntityPage = 1;
+    required("#detail-activity-view").value = "summary";
+    required("#detail-activity-hint").textContent = activityHints.summary;
     const generation = ++detailGeneration;
     required("#detail-title").textContent = "Loading player\u2026";
     required("#detail-content").hidden = true;
@@ -1125,10 +1162,20 @@
     playersPage = 1;
     loadPlayers().catch(report);
   });
-  required("#activity-filter").addEventListener("submit", (event) => {
+  required("#activity-filter").addEventListener("submit", async (event) => {
     event.preventDefault();
     activityPage = 1;
-    loadActivity().catch(report);
+    activityFilter = {
+      view: required("#activity-view").value,
+      userID: required("#activity-user").value.trim()
+    };
+    notice("#admin-error", "");
+    await loadActivity().catch(report);
+  });
+  required("#detail-activity-view").addEventListener("change", () => {
+    detailActivityPage = 1;
+    notice("#detail-error", "");
+    return detailActivity(detailGeneration).catch(reportDetail);
   });
   required("#close-detail").addEventListener(
     "click",

@@ -145,7 +145,7 @@ func TestAdminStatsAndActivity(t *testing.T) {
 	if total != 1 || len(items) != 1 || items[0].Clicks != 3 {
 		t.Fatalf("players: %+v total=%d", items, total)
 	}
-	events, total, err := db.Activity(ctx, player.ID, 2, 0)
+	events, total, err := db.Activity(ctx, ActivityFilter{UserID: player.ID}, 2, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,6 +157,43 @@ func TestAdminStatsAndActivity(t *testing.T) {
 	}
 	if _, err := db.UserBySession(ctx, []byte("admin session"), now.Add(24*time.Hour)); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expired admin session accepted: %v", err)
+	}
+}
+
+func TestActivitySummaryGroupsRecordedClicksByPlayerAndUTCDay(t *testing.T) {
+	db, first := adminFixture(t)
+	second := createTestUser(t, db, "another_player")
+	ctx := context.Background()
+	now := time.Date(2025, 11, 8, 12, 0, 0, 0, time.UTC)
+	if _, err := db.db.Exec(`INSERT INTO player_activity(id,user_id,action,occurred_at,click_count) VALUES
+		(100,?,'click','2025-11-02T00:00:00+01:00',50),
+		(101,?,'click','2025-11-01T23:45:00-01:00',51),
+		(102,?,'click','2025-11-02 01:00:00',1),
+		(103,?,'sign_in','2025-11-02T02:00:00Z',NULL),
+		(104,?,'click','2025-11-02T03:00:00Z',52),
+		(105,?,'click','2025-11-03T00:00:00Z',53),
+		(106,?,'click','2025-11-09T00:00:00Z',54)`,
+		first.ID, first.ID, second.ID, first.ID, first.ID, first.ID, first.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	filter := ActivityFilter{View: ActivitySummary, Now: now}
+	items, total, err := db.Activity(ctx, filter, 2, 0)
+	if err != nil || total != 4 || len(items) != 2 ||
+		items[0].ID != 105 || items[0].Clicks != 1 ||
+		items[1].ID != 104 || items[1].Clicks != 2 || items[1].ClickCount == nil || *items[1].ClickCount != 52 {
+		t.Fatalf("first page = %+v, total %d, err %v", items, total, err)
+	}
+	items, total, err = db.Activity(ctx, filter, 2, 2)
+	if err != nil || total != 4 || len(items) != 2 ||
+		items[0].Action != "sign_in" || items[0].Clicks != 0 ||
+		items[1].UserID != second.ID || items[1].Clicks != 1 {
+		t.Fatalf("second page = %+v, total %d, err %v", items, total, err)
+	}
+	filter.UserID = first.ID
+	items, total, err = db.Activity(ctx, filter, 2, 4)
+	if err != nil || total != 3 || len(items) != 0 {
+		t.Fatalf("past last page = %+v, total %d, err %v", items, total, err)
 	}
 }
 
@@ -349,7 +386,7 @@ func TestVersionThreeBackupCanBeRestored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := raw.Exec(`DROP TABLE click_sound_profiles; DROP TABLE button_achievements; DROP TABLE click_achievements; DROP TABLE click_progress; DROP TABLE rails_json_users; DROP INDEX player_activity_sign_in; PRAGMA user_version=3`); err != nil {
+	if _, err := raw.Exec(`DROP TABLE click_sound_profiles; DROP TABLE button_achievements; DROP TABLE click_achievements; DROP TABLE click_progress; DROP TABLE rails_json_users; DROP INDEX player_activity_sign_in; DROP INDEX player_activity_accounts; PRAGMA user_version=3`); err != nil {
 		t.Fatal(err)
 	}
 	raw.Close()
@@ -444,12 +481,12 @@ func TestActivityFilteringAndSignInSurviveVersionFourUpgrade(t *testing.T) {
 	if sessionUser, err := upgraded.UserBySession(ctx, []byte("first_session"), now); err != nil || sessionUser.ID != first.ID {
 		t.Fatal("index upgrade invalidated an existing session", err)
 	}
-	items, total, err := upgraded.Activity(ctx, first.ID, 2, 1)
+	items, total, err := upgraded.Activity(ctx, ActivityFilter{UserID: first.ID}, 2, 1)
 	if err != nil || total != 8 || len(items) != 2 || items[0].UserID != first.ID || items[1].UserID != first.ID ||
 		items[0].ClickCount == nil || *items[0].ClickCount != 4 || *items[1].ClickCount != 3 {
 		t.Fatalf("filtered pagination: %+v, total=%d, %v", items, total, err)
 	}
-	_, total, err = upgraded.Activity(ctx, 0, 25, 0)
+	_, total, err = upgraded.Activity(ctx, ActivityFilter{}, 25, 0)
 	if err != nil || total != 14 {
 		t.Fatalf("global history: total=%d, %v", total, err)
 	}

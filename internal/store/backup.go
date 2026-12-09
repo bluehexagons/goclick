@@ -132,6 +132,10 @@ func validateBackup(ctx context.Context, db *sql.DB) (int, error) {
 	if version < 5 {
 		delete(expected, "player_activity_sign_in")
 	}
+	// This index can be rebuilt from the activity rows in existing backups.
+	if _, present := actual["player_activity_accounts"]; !present {
+		delete(expected, "player_activity_accounts")
+	}
 	if version < 6 {
 		delete(expected, "click_progress")
 	}

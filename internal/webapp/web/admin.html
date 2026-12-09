@@ -182,20 +182,25 @@
           </section>
           <section id="activity-panel" class="admin-panel" aria-labelledby="activity-title" hidden>
             <h2 id="activity-title">Player activity</h2>
-            <p class="muted">
-              Signups, sign-ins, and saved clicks. Historical clicks before activity recording are
-              included in player totals.
-            </p>
             <form id="activity-filter" class="filters">
+              <label
+                >Show<select id="activity-view">
+                  <option value="summary">Daily summaries · 7 days</option>
+                  <option value="accounts">Account events</option>
+                  <option value="raw">All events</option>
+                </select></label
+              >
               <label
                 >Player ID (optional)<input
                   id="activity-user"
-                  type="number"
-                  min="1"
-                  step="1"
+                  type="text"
+                  inputmode="numeric"
+                  pattern="[0-9]+"
+                  maxlength="19"
                   placeholder="All players" /></label
-              ><button class="button" type="submit">Filter activity</button>
+              ><button class="button" type="submit">Apply filters</button>
             </form>
+            <p id="activity-hint" class="field-hint"></p>
             <div class="card table-wrap">
               <table>
                 <caption class="visually-hidden">
@@ -206,7 +211,7 @@
                     <th>Player</th>
                     <th>Activity</th>
                     <th>Click total</th>
-                    <th>When</th>
+                    <th>Last event</th>
                   </tr>
                 </thead>
                 <tbody id="activity-rows"></tbody>
@@ -424,13 +429,23 @@
           <ul id="detail-locked" class="detail-achievement-list"></ul>
         </details>
         <h3>Recorded activity</h3>
+        <div class="filters">
+          <label
+            >Show<select id="detail-activity-view">
+              <option value="summary">Daily summaries · 7 days</option>
+              <option value="accounts">Account events</option>
+              <option value="raw">All events</option>
+            </select></label
+          >
+        </div>
+        <p id="detail-activity-hint" class="field-hint"></p>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Activity</th>
                 <th>Click total</th>
-                <th>When</th>
+                <th>Last event</th>
               </tr>
             </thead>
             <tbody id="detail-activity"></tbody>

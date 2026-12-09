@@ -144,6 +144,7 @@ CREATE TABLE IF NOT EXISTS player_activity (
 CREATE INDEX IF NOT EXISTS player_activity_user_time ON player_activity(user_id, id DESC);
 CREATE INDEX IF NOT EXISTS player_activity_time ON player_activity(occurred_at);
 CREATE INDEX IF NOT EXISTS player_activity_sign_in ON player_activity(user_id, occurred_at DESC) WHERE action='sign_in';
+CREATE INDEX IF NOT EXISTS player_activity_accounts ON player_activity(id DESC, user_id) WHERE action IN ('signup', 'sign_in');
 CREATE TABLE IF NOT EXISTS admin_audit (
 	id INTEGER PRIMARY KEY,
 	actor_id INTEGER,

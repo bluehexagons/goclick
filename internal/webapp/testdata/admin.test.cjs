@@ -140,7 +140,7 @@ test("adjacent 64-bit player IDs retain exact detail, activity, and archive URLs
     await button.events.get("click")();
     assert.deepEqual(requests, [
       `/api/admin/players/${player.id}`,
-      `/api/admin/activity?user_id=${player.id}&page=1`,
+      `/api/admin/activity?view=summary&page=1&user_id=${player.id}`,
       `/api/admin/players/${player.id}/entities?page=1`,
     ]);
     assert.equal(element("#detail-title").textContent, player.username);
@@ -161,7 +161,7 @@ for (const [load, control, rows, initial, latest] of [
     { items: [{ id: "2", username: "new_search", clicks: 2 }], total: 1 },
   ],
   [
-    "loadActivity",
+    "filterActivity",
     "#activity-user",
     "#activity-rows",
     { items: [{ user_id: "1", username: "old_player", action: "click" }], total: 1 },
@@ -175,10 +175,14 @@ for (const [load, control, rows, initial, latest] of [
       pending.push(request);
       return request.promise;
     });
-    element(control).value = "first";
-    const first = context[load]();
-    element(control).value = "second";
-    const second = context[load]();
+    const request = (value) => {
+      element(control).value = value;
+      if (load === "loadPlayers") return context.loadPlayers();
+      element("#activity-view").value = "summary";
+      return element("#activity-filter").submit();
+    };
+    const first = request("1");
+    const second = request("2");
     pending[1].resolve(response(latest));
     await second;
     const visible = element(rows).textContent;

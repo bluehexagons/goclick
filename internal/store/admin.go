@@ -116,15 +116,6 @@ const adminPlayersQuery = `SELECT u.id,u.username,u.email,u.admin,u.created_at,u
 	(SELECT occurred_at FROM player_activity WHERE user_id=u.id AND action='sign_in' ORDER BY goclick_time_key(occurred_at) DESC LIMIT 1)
 	FROM users u LEFT JOIN counters c ON c.user_id=u.id`
 
-type Activity struct {
-	ID         int64  `json:"id,string"`
-	UserID     int64  `json:"user_id,string"`
-	Username   string `json:"username"`
-	Action     string `json:"action"`
-	OccurredAt string `json:"occurred_at"`
-	ClickCount *int64 `json:"click_count"`
-}
-
 type DailyClicks struct {
 	Date   string `json:"date"`
 	Clicks int64  `json:"clicks"`
@@ -240,40 +231,6 @@ func (s *Store) AdminPlayerDetail(ctx context.Context, id int64, now time.Time) 
 	}
 	err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions WHERE user_id=? AND expires_at>?`, id, now.Unix()).Scan(&detail.ActiveSessions)
 	return detail, err
-}
-
-func (s *Store) Activity(ctx context.Context, userID int64, limit, offset int) ([]Activity, int64, error) {
-	if userID < 0 || limit < 1 || limit > 100 || offset < 0 {
-		return nil, 0, errors.New("invalid activity query")
-	}
-	// Keep the filtered query usable by SQLite's index. An OR against the all-player sentinel
-	// forces a scan even when the existing user/time index could select one
-	// player's rows directly. Only this fixed clause is interpolated.
-	where := ""
-	var args []any
-	if userID != 0 {
-		where = " WHERE a.user_id=?"
-		args = append(args, userID)
-	}
-	var total int64
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM player_activity a`+where, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	args = append(args, limit, offset)
-	rows, err := s.db.QueryContext(ctx, `SELECT a.id,a.user_id,u.username,a.action,a.occurred_at,a.click_count FROM player_activity a JOIN users u ON u.id=a.user_id`+where+` ORDER BY a.id DESC LIMIT ? OFFSET ?`, args...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-	items := make([]Activity, 0)
-	for rows.Next() {
-		var item Activity
-		if err := rows.Scan(&item.ID, &item.UserID, &item.Username, &item.Action, &item.OccurredAt, &item.ClickCount); err != nil {
-			return nil, 0, err
-		}
-		items = append(items, item)
-	}
-	return items, total, rows.Err()
 }
 
 type ArchivedEntity struct {

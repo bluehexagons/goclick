@@ -157,7 +157,14 @@ func (a *App) adminActivity(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	items, total, err := a.store.Activity(r.Context(), id, limit, offset)
+	view := store.ActivityView(r.URL.Query().Get("view"))
+	switch view {
+	case "", store.ActivityRaw, store.ActivityAccounts, store.ActivitySummary:
+	default:
+		writeJSON(w, 400, map[string]string{"error": "Invalid activity view"})
+		return
+	}
+	items, total, err := a.store.Activity(r.Context(), store.ActivityFilter{UserID: id, View: view, Now: a.now()}, limit, offset)
 	if err != nil {
 		a.internalError(w, r, "read admin activity", err)
 		return

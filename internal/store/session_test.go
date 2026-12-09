@@ -87,7 +87,7 @@ func TestSessionActivityRenewsWithoutWritingEveryClick(t *testing.T) {
 	if err := db.db.QueryRow(`SELECT created_at FROM sessions`).Scan(&createdAt); err != nil || createdAt != now.Unix() {
 		t.Fatal("renewal changed original sign-in time", err)
 	}
-	_, total, err := db.Activity(ctx, user.ID, 25, 0)
+	_, total, err := db.Activity(ctx, ActivityFilter{UserID: user.ID}, 25, 0)
 	if err != nil || total != 2 {
 		t.Fatalf("renewals created fake sign-in events: total=%d, %v", total, err)
 	}
@@ -190,7 +190,7 @@ func TestSessionReplacementRejectsChangedCredentials(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			_, before, err := db.Activity(ctx, 0, 25, 0)
+			_, before, err := db.Activity(ctx, ActivityFilter{}, 25, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -203,7 +203,7 @@ func TestSessionReplacementRejectsChangedCredentials(t *testing.T) {
 			if _, err := db.UserBySession(ctx, previous, now); err != nil {
 				t.Fatalf("failed sign-in revoked another account's session: %v", err)
 			}
-			_, after, err := db.Activity(ctx, 0, 25, 0)
+			_, after, err := db.Activity(ctx, ActivityFilter{}, 25, 0)
 			if err != nil || before != after {
 				t.Fatalf("failed sign-in recorded activity: %d -> %d, %v", before, after, err)
 			}
