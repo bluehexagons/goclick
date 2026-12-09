@@ -381,9 +381,17 @@ func invalidCredentials(w http.ResponseWriter) {
 
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 	if raw, _, ok := rawSessionToken(r); ok {
-		if err := a.store.DeleteSession(r.Context(), raw); err != nil {
+		now := a.now()
+		userID, err := a.store.DeleteSession(r.Context(), raw, now)
+		if err != nil {
 			a.internalError(w, r, "delete logout session", err)
 			return
+		}
+		// Revoke the session even when the activity log is unavailable.
+		if userID != 0 {
+			if err := a.store.RecordSignOut(r.Context(), userID, now); err != nil {
+				a.logger.Error("record sign-out activity", "error", err)
+			}
 		}
 	}
 	a.clearSessionCookie(w)
@@ -531,7 +539,7 @@ func (a *App) recordButtonAchievement(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Unknown button interaction"})
 		return
 	}
-	earned, err := a.store.RecordButtonAchievement(r.Context(), user.ID, badge)
+	earned, err := a.store.RecordButtonAchievement(r.Context(), user.ID, badge, a.now())
 	if err != nil {
 		a.internalError(w, r, "save button achievement", err)
 		return

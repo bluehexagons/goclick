@@ -2,27 +2,112 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
 
+const activitySchemaVersion = 12
+const playerActivityColumns = "id,user_id,action,occurred_at,click_count"
+
+// Keep the old definition for exact schema validation of versions 3–11.
+const legacyPlayerActivityDDL = `CREATE TABLE player_activity (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	action TEXT NOT NULL CHECK (action IN ('signup', 'sign_in', 'click')),
+	occurred_at TEXT NOT NULL,
+	click_count INTEGER
+)`
+
+const legacyPlayerAccountsDDL = `CREATE INDEX player_activity_accounts ON player_activity(id DESC, user_id) WHERE action IN ('signup', 'sign_in')`
+
+const playerActivitySchema = `CREATE TABLE IF NOT EXISTS player_activity (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	action TEXT NOT NULL CHECK (action IN ('signup', 'sign_in', 'sign_out', 'click', 'achievement')),
+	occurred_at TEXT NOT NULL,
+	click_count INTEGER,
+	achievement_id TEXT,
+	CHECK (CASE WHEN action='achievement' THEN
+		typeof(achievement_id)='text' AND length(achievement_id)>0 AND click_count IS NULL
+	ELSE achievement_id IS NULL END)
+);
+`
+
+const playerActivityBaseIndexes = `
+CREATE INDEX IF NOT EXISTS player_activity_user_time ON player_activity(user_id, id DESC);
+CREATE INDEX IF NOT EXISTS player_activity_time ON player_activity(occurred_at);
+CREATE INDEX IF NOT EXISTS player_activity_sign_in ON player_activity(user_id, occurred_at DESC) WHERE action='sign_in';
+`
+
+const playerActivityIndexes = playerActivityBaseIndexes + `
+CREATE INDEX IF NOT EXISTS player_activity_accounts ON player_activity(id DESC, user_id) WHERE action IN ('signup', 'sign_in', 'sign_out');
+CREATE INDEX IF NOT EXISTS player_activity_achievements ON player_activity(id DESC, user_id) WHERE action='achievement';
+CREATE UNIQUE INDEX IF NOT EXISTS player_activity_achievement_once ON player_activity(user_id, achievement_id) WHERE action='achievement';
+`
+
+func (s *Store) RecordSignOut(ctx context.Context, userID int64, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO player_activity(user_id,action,occurred_at) VALUES (?, 'sign_out', ?)`, userID, formatTime(now))
+	return err
+}
+
+func migratePlayerActivity(ctx context.Context, tx *sql.Tx) error {
+	// Free the old index pages before the copy. Create new indexes after the
+	// old table has been dropped so their names are free and SQLite can build
+	// them in bulk.
+	_, err := tx.ExecContext(ctx, `
+		DROP INDEX IF EXISTS player_activity_user_time;
+		DROP INDEX IF EXISTS player_activity_time;
+		DROP INDEX IF EXISTS player_activity_sign_in;
+		DROP INDEX IF EXISTS player_activity_accounts;
+		ALTER TABLE player_activity RENAME TO previous_player_activity;
+		`+playerActivitySchema+`
+		INSERT INTO player_activity (`+playerActivityColumns+`)
+			SELECT `+playerActivityColumns+` FROM previous_player_activity;
+		DROP TABLE previous_player_activity;
+	`)
+	return err
+}
+
+func validateAchievementActivity(ctx context.Context, db *sql.DB) error {
+	rows, err := db.QueryContext(ctx, `SELECT DISTINCT achievement_id FROM player_activity WHERE action='achievement'`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	known := (Counters{}).badgeStatuses()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(known[:], func(badge badgeStatus) bool { return badge.id == id }) {
+			return errors.New("backup contains an unknown activity achievement")
+		}
+	}
+	return rows.Err()
+}
+
 type Activity struct {
-	ID         int64  `json:"id,string"`
-	UserID     int64  `json:"user_id,string"`
-	Username   string `json:"username"`
-	Action     string `json:"action"`
-	OccurredAt string `json:"occurred_at"`
-	ClickCount *int64 `json:"click_count"`
-	Clicks     int64  `json:"clicks,omitempty"`
+	ID            int64  `json:"id,string"`
+	UserID        int64  `json:"user_id,string"`
+	Username      string `json:"username"`
+	Action        string `json:"action"`
+	OccurredAt    string `json:"occurred_at"`
+	ClickCount    *int64 `json:"click_count"`
+	Clicks        int64  `json:"clicks,omitempty"`
+	AchievementID string `json:"achievement_id,omitempty"`
 }
 
 type ActivityView string
 
 const (
-	ActivityRaw      ActivityView = "raw"
-	ActivityAccounts ActivityView = "accounts"
-	ActivitySummary  ActivityView = "summary"
+	ActivityRaw          ActivityView = "raw"
+	ActivityAccounts     ActivityView = "accounts"
+	ActivitySummary      ActivityView = "summary"
+	ActivityAchievements ActivityView = "achievements"
 )
 
 type ActivityFilter struct {
@@ -45,7 +130,9 @@ func (s *Store) Activity(ctx context.Context, filter ActivityFilter, limit, offs
 	switch filter.View {
 	case "", ActivityRaw:
 	case ActivityAccounts:
-		conditions = append(conditions, "action IN ('signup', 'sign_in')")
+		conditions = append(conditions, "action IN ('signup', 'sign_in', 'sign_out')")
+	case ActivityAchievements:
+		conditions = append(conditions, "action='achievement'")
 	case ActivitySummary:
 		today := filter.Now.UTC().Truncate(24 * time.Hour)
 		start := today.AddDate(0, 0, -6)
@@ -72,7 +159,8 @@ func (s *Store) Activity(ctx context.Context, filter ActivityFilter, limit, offs
 		SELECT id, clicks FROM matching ORDER BY id DESC LIMIT ? OFFSET ?
 	)
 	SELECT COALESCE(a.id,0), COALESCE(a.user_id,0), COALESCE(u.username,''),
-		COALESCE(a.action,''), COALESCE(a.occurred_at,''), a.click_count, COALESCE(page.clicks,0), totals.total
+		COALESCE(a.action,''), COALESCE(a.occurred_at,''), a.click_count, COALESCE(page.clicks,0),
+		COALESCE(a.achievement_id,''), totals.total
 	FROM (SELECT COUNT(*) AS total FROM matching) totals
 	LEFT JOIN page ON true
 	LEFT JOIN player_activity a ON a.id=page.id
@@ -86,7 +174,7 @@ func (s *Store) Activity(ctx context.Context, filter ActivityFilter, limit, offs
 	var total int64
 	for rows.Next() {
 		var item Activity
-		if err := rows.Scan(&item.ID, &item.UserID, &item.Username, &item.Action, &item.OccurredAt, &item.ClickCount, &item.Clicks, &total); err != nil {
+		if err := rows.Scan(&item.ID, &item.UserID, &item.Username, &item.Action, &item.OccurredAt, &item.ClickCount, &item.Clicks, &item.AchievementID, &total); err != nil {
 			return nil, 0, err
 		}
 		if item.Action != "" {

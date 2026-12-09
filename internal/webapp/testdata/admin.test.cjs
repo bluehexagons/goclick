@@ -207,6 +207,33 @@ test("an obsolete search failure does not become an unhandled current-page error
   await assert.doesNotReject(first);
 });
 
+test("the achievement filter displays the same name as the badge catalog", async () => {
+  const requests = [];
+  const { element } = harness(async (url) => {
+    requests.push(url);
+    return response({
+      items: [
+        {
+          user_id: "9007199254740993",
+          username: "milestone_player",
+          action: "achievement",
+          achievement_id: "live-wire",
+          occurred_at: "2026-11-12T10:15:00Z",
+          click_count: null,
+        },
+      ],
+      total: 1,
+    });
+  });
+  element("#activity-user").value = "9007199254740993";
+  element("#activity-view").value = "achievements";
+  await element("#activity-filter").submit();
+  assert.deepEqual(requests, [
+    "/api/admin/activity?view=achievements&page=1&user_id=9007199254740993",
+  ]);
+  assert.match(element("#activity-rows").textContent, /milestone_player Earned Reconnected/);
+});
+
 for (const status of [401, 403]) {
   test(`an obsolete ${status} search cannot deny access after a newer successful read`, async () => {
     const pending = [];

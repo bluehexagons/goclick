@@ -282,6 +282,12 @@
   var fortnight = 14;
   var fortnightMask = (1 << fortnight) - 1;
   var dayMilliseconds = 864e5;
+  var emptyProgress = {
+    recent_days: 0,
+    week_streak: 0,
+    best_day_streak: 0,
+    best_week_streak: 0
+  };
   function utcDay(time) {
     return Math.floor(time / dayMilliseconds);
   }
@@ -579,6 +585,7 @@
   var actionName = {
     signup: "Created account",
     sign_in: "Signed in",
+    sign_out: "Signed out",
     click: "Saved a click",
     admin_granted: "Admin access granted",
     admin_revoked: "Admin access revoked",
@@ -588,15 +595,18 @@
     password_set: "Password set by operator"
   };
   var activityHints = {
-    summary: "One click summary per player and UTC day. Includes account events from the same seven days.",
-    accounts: "Recorded signups and sign-ins across all dates.",
-    raw: "Recorded signups, sign-ins, and individual clicks across all dates."
+    summary: "One click summary per player and UTC day, plus account events and unlocks from the same seven days.",
+    accounts: "Recorded signups, sign-ins, and sign-outs across all dates.",
+    achievements: "Recorded achievement unlocks across all dates.",
+    raw: "Recorded account events, individual clicks, and achievement unlocks across all dates."
   };
   var emptyActivity = {
     summary: "No activity recorded in the last seven UTC days.",
     accounts: "No recorded account events.",
+    achievements: "No achievement unlocks recorded. Earlier unlocks may appear in player details.",
     raw: "No recorded activity yet."
   };
+  var badgeNames = new Map(badgesFor({}, emptyProgress, false).map(({ id, name }) => [id, name]));
   var tab = "overview";
   var playersPage = 1;
   var activityPage = 1;
@@ -615,12 +625,20 @@
     return element;
   }
   function activityIcon(action) {
-    const names = { click: "click", sign_in: "key", signup: "players" };
+    const names = {
+      click: "click",
+      sign_in: "key",
+      sign_out: "logout",
+      signup: "players"
+    };
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
     svg.setAttribute("class", "icon");
-    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("viewBox", action === "achievement" ? "0 0 48 48" : "0 0 24 24");
     svg.setAttribute("aria-hidden", "true");
-    use.setAttribute("href", `/icons.svg#${names[action] || "activity"}`);
+    use.setAttribute(
+      "href",
+      action === "achievement" ? "/achievement-icons.svg#medal" : `/icons.svg#${names[action] || "activity"}`
+    );
     svg.append(use);
     return svg;
   }
@@ -716,10 +734,12 @@
   function report(error) {
     notice("#admin-error", requestError(error).message, true);
   }
-  function reportDetail(error) {
-    notice("#detail-error", requestError(error).message, true);
+  function reportDetail(selector, generation, error) {
+    if (generation === detailGeneration) notice(selector, requestError(error).message, true);
   }
   function activityLabel(event) {
+    if (event.achievement_id)
+      return `Earned ${badgeNames.get(event.achievement_id) ?? event.achievement_id}`;
     if (event.clicks) return `${number(event.clicks)} ${event.clicks === 1 ? "click" : "clicks"}`;
     return actionName[event.action] || event.action;
   }
@@ -927,6 +947,7 @@
   }
   async function detailActivity(generation) {
     if (generation !== detailGeneration || !selectedPlayer) return;
+    notice("#detail-activity-error", "");
     const page = detailActivityPage;
     const view = required("#detail-activity-view").value;
     const data = await latestRead(
@@ -944,10 +965,12 @@
         detailActivityPage = page2;
         await detailActivity(generation);
       },
-      reportDetail
+      (error) => reportDetail("#detail-activity-error", generation, error)
     );
   }
   async function detailEntities(generation) {
+    if (generation !== detailGeneration || !selectedPlayer) return;
+    notice("#detail-entities-error", "");
     const page = detailEntityPage, data = await latestRead(
       "detail-entities",
       `/api/admin/players/${selectedPlayer}/entities?page=${page}`
@@ -968,10 +991,16 @@
       cell(row, date(entity.modified_time), `Record: ${date(entity.updated_at)}`);
       body.append(row);
     }
-    pager("#detail-entities-pager", page, data.total, async (page2) => {
-      detailEntityPage = page2;
-      await detailEntities(generation);
-    });
+    pager(
+      "#detail-entities-pager",
+      page,
+      data.total,
+      async (page2) => {
+        detailEntityPage = page2;
+        await detailEntities(generation);
+      },
+      (error) => reportDetail("#detail-entities-error", generation, error)
+    );
   }
   function achievementItem(badge) {
     const item = node("li", "detail-achievement");
@@ -1010,8 +1039,11 @@
     if (!required("#player-dialog").open)
       required("#player-dialog").showModal();
     try {
-      const player = await request2(`/api/admin/players/${id}`);
-      if (generation !== detailGeneration) return;
+      const player = await latestRead(
+        "detail-profile",
+        `/api/admin/players/${id}`
+      );
+      if (!player || generation !== detailGeneration) return;
       required("#detail-title").textContent = player.username;
       const profile = required("#detail-profile");
       profile.replaceChildren();
@@ -1155,7 +1187,13 @@
   });
   for (const button of document.querySelectorAll("[data-tab]"))
     button.addEventListener("click", () => selectTab(button.dataset.tab));
-  required("#view-activity").addEventListener("click", () => selectTab("activity"));
+  required("#view-activity").addEventListener("click", () => {
+    activityPage = 1;
+    activityFilter = { view: "summary", userID: "" };
+    required("#activity-view").value = "summary";
+    required("#activity-user").value = "";
+    selectTab("activity");
+  });
   required("#refresh").addEventListener("click", refresh);
   required("#player-search").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -1173,15 +1211,32 @@
     await loadActivity().catch(report);
   });
   required("#detail-activity-view").addEventListener("change", () => {
+    const generation = detailGeneration;
     detailActivityPage = 1;
-    notice("#detail-error", "");
-    return detailActivity(detailGeneration).catch(reportDetail);
+    const body = required("#detail-activity");
+    body.replaceChildren();
+    emptyRow(body, 3, "Loading\u2026");
+    required("#detail-activity-pager").replaceChildren();
+    required("#detail-activity-hint").textContent = activityHints[required("#detail-activity-view").value];
+    return detailActivity(generation).catch((error) => {
+      if (generation !== detailGeneration) return;
+      body.replaceChildren();
+      reportDetail("#detail-activity-error", generation, error);
+    });
   });
   required("#close-detail").addEventListener(
     "click",
     () => required("#player-dialog").close()
   );
-  required("#player-dialog").addEventListener("close", () => detailGeneration++);
+  required("#player-dialog").addEventListener("close", () => {
+    if (required("#player-dialog").open) return;
+    detailGeneration++;
+    selectedPlayer = null;
+    for (const key of ["detail-profile", "detail-activity", "detail-entities"]) {
+      pendingReads.get(key)?.abort();
+      pendingReads.delete(key);
+    }
+  });
   (async () => {
     try {
       const user = await request2("/api/me");

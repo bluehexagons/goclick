@@ -78,6 +78,7 @@ func TestSchemaSixAchievementBackfillAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	prepareLegacyActivity(t, old)
 	if _, err := old.Exec(`DROP TABLE click_sound_profiles; DROP TABLE button_achievements; DROP TABLE click_achievements; PRAGMA user_version=6`); err != nil {
 		old.Close()
 		t.Fatal(err)
@@ -107,6 +108,10 @@ func TestSchemaSixAchievementBackfillAndRestore(t *testing.T) {
 	if err != nil || clicked.Achievements.Earned != read.Achievements.Earned || clicked.Achievements.ActiveDays != 2 {
 		t.Fatalf("click after backfill: %+v, %v", clicked.Achievements, err)
 	}
+	_, total, err := db.Activity(ctx, ActivityFilter{View: ActivityAchievements}, 25, 0)
+	if err != nil || total != 0 {
+		t.Fatalf("backfilled achievements got activity timestamps: total %d, error %v", total, err)
+	}
 }
 
 func TestButtonAchievementsSurviveNativeBackupRestore(t *testing.T) {
@@ -114,7 +119,7 @@ func TestButtonAchievementsSurviveNativeBackupRestore(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 1, 5, 5, 2, 0, 0, time.UTC)
 	for range 2 {
-		got, err := db.RecordButtonAchievement(ctx, user.ID, ReconnectedPlug)
+		got, err := db.RecordButtonAchievement(ctx, user.ID, ReconnectedPlug, now)
 		if err != nil || got != ReconnectedPlug {
 			t.Fatalf("record reconnect = %d, %v", got, err)
 		}
@@ -124,7 +129,7 @@ func TestButtonAchievementsSurviveNativeBackupRestore(t *testing.T) {
 		t.Fatalf("badge before playing = %+v, %v", before, err)
 	}
 	for _, socket := range []ButtonAchievements{TopSocket, BottomSocket} {
-		if _, err := db.RecordButtonAchievement(ctx, user.ID, ReconnectedPlug|socket); err != nil {
+		if _, err := db.RecordButtonAchievement(ctx, user.ID, ReconnectedPlug|socket, now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -136,7 +141,7 @@ func TestButtonAchievementsSurviveNativeBackupRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.RecordButtonAchievement(ctx, user.ID, ResetOutlet); err != nil {
+	if _, err := db.RecordButtonAchievement(ctx, user.ID, ResetOutlet, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Restore(ctx, snapshot, t.TempDir(), user, now); err != nil {
@@ -147,11 +152,23 @@ func TestButtonAchievementsSurviveNativeBackupRestore(t *testing.T) {
 		!slices.Equal(after.EarnedBadgeIDs(), []string{"gone-click", "live-wire", "hanging-loose", "rebound", "hold-that-thought", "off-grid", "parallel-outlet"}) {
 		t.Fatalf("restored button achievements = %+v, %v", after, err)
 	}
+	events, total, err := db.Activity(ctx, ActivityFilter{UserID: user.ID, View: ActivityAchievements}, 25, 0)
+	var unlocked []string
+	for _, event := range events {
+		if event.Action != "achievement" || event.OccurredAt != formatTime(now) || event.ClickCount != nil {
+			t.Fatalf("restored activity: %+v", event)
+		}
+		unlocked = append(unlocked, event.AchievementID)
+	}
+	if err != nil || total != 7 || !slices.Equal(unlocked, []string{"off-grid", "hold-that-thought", "rebound", "hanging-loose", "gone-click", "parallel-outlet", "live-wire"}) {
+		t.Fatalf("restored unlock history = %v, total %d, error %v", unlocked, total, err)
+	}
 
 	old, err := sql.Open("sqlite", snapshot)
 	if err != nil {
 		t.Fatal(err)
 	}
+	prepareLegacyActivity(t, old)
 	if _, err := old.Exec(`DROP TABLE click_sound_profiles; DROP TABLE button_achievements; PRAGMA user_version=7`); err != nil {
 		old.Close()
 		t.Fatal(err)
@@ -165,6 +182,30 @@ func TestButtonAchievementsSurviveNativeBackupRestore(t *testing.T) {
 	after, err = db.CurrentCounters(ctx, user.ID)
 	if err != nil || after.Clicks != 1 || after.ButtonAchievements != 0 {
 		t.Fatalf("schema 7 restore with no button achievements = %+v, %v", after, err)
+	}
+}
+
+func TestAchievementActivityFailureRollsBackUnlock(t *testing.T) {
+	db, user := adminFixture(t)
+	ctx := context.Background()
+	now := time.Date(2026, 1, 5, 5, 2, 0, 0, time.UTC)
+	if _, err := db.db.Exec(`CREATE TRIGGER fail_achievement_activity BEFORE INSERT ON player_activity
+		WHEN NEW.action='achievement' BEGIN SELECT RAISE(ABORT, 'activity unavailable'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Increment(ctx, user.ID, now); err == nil {
+		t.Fatal("click unexpectedly succeeded")
+	}
+	if _, err := db.RecordButtonAchievement(ctx, user.ID, ResetOutlet, now); err == nil {
+		t.Fatal("standalone unlock unexpectedly succeeded")
+	}
+	state, err := db.CurrentCounters(ctx, user.ID)
+	if err != nil || state.Exists || len(state.EarnedBadgeIDs()) != 0 {
+		t.Fatalf("failed activity left changes: %+v, %v", state, err)
+	}
+	events, total, err := db.Activity(ctx, ActivityFilter{UserID: user.ID}, 25, 0)
+	if err != nil || total != 1 || len(events) != 1 || events[0].Action != "signup" {
+		t.Fatalf("failed activity left log rows: %+v, %d, %v", events, total, err)
 	}
 }
 
@@ -182,7 +223,7 @@ func TestOlderButtonAchievementsRestoreAndMigrate(t *testing.T) {
 			db, user := adminFixture(t)
 			ctx := context.Background()
 			now := time.Date(2026, 1, 5, 5, 2, 0, 0, time.UTC)
-			if _, err := db.RecordButtonAchievement(ctx, user.ID, ReconnectedPlug); err != nil {
+			if _, err := db.RecordButtonAchievement(ctx, user.ID, ReconnectedPlug, now); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := db.IncrementWithButtonAchievements(ctx, user.ID, now, test.clickBits); err != nil {
@@ -196,6 +237,7 @@ func TestOlderButtonAchievementsRestoreAndMigrate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			prepareLegacyActivity(t, old)
 			_, err = old.Exec(fmt.Sprintf(`
 ALTER TABLE button_achievements RENAME TO saved_button_achievements;
 CREATE TABLE button_achievements (

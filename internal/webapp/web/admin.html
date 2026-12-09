@@ -187,6 +187,7 @@
                 >Show<select id="activity-view">
                   <option value="summary">Daily summaries · 7 days</option>
                   <option value="accounts">Account events</option>
+                  <option value="achievements">Achievements</option>
                   <option value="raw">All events</option>
                 </select></label
               >
@@ -434,11 +435,13 @@
             >Show<select id="detail-activity-view">
               <option value="summary">Daily summaries · 7 days</option>
               <option value="accounts">Account events</option>
+              <option value="achievements">Achievements</option>
               <option value="raw">All events</option>
             </select></label
           >
         </div>
         <p id="detail-activity-hint" class="field-hint"></p>
+        <div id="detail-activity-error" class="notice notice-error" role="alert" hidden></div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -471,6 +474,7 @@
           </table>
         </div>
         <div id="detail-entities-pager" class="pager"></div>
+        <div id="detail-entities-error" class="notice notice-error" role="alert" hidden></div>
       </div>
     </dialog>
     <noscript><p class="noscript-notice">Enable JavaScript to use the admin panel.</p></noscript>

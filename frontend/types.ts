@@ -149,6 +149,7 @@ export interface Activity {
   occurred_at: string;
   click_count: number | null;
   clicks?: number;
+  achievement_id?: string;
 }
 export interface Audit {
   id: string;

@@ -6,6 +6,7 @@ import { required as $ } from "./dom.js";
 import { parseStoredTimestamp } from "./timestamp.js";
 import { badgesFor } from "./achievements.js";
 import type { Badge } from "./achievements.js";
+import { emptyProgress } from "./progress.js";
 import type {
   User,
   Page,
@@ -34,6 +35,7 @@ function bytes(value: number) {
 const actionName: Record<string, string> = {
   signup: "Created account",
   sign_in: "Signed in",
+  sign_out: "Signed out",
   click: "Saved a click",
   admin_granted: "Admin access granted",
   admin_revoked: "Admin access revoked",
@@ -43,18 +45,21 @@ const actionName: Record<string, string> = {
   password_set: "Password set by operator",
 };
 type Tab = "overview" | "players" | "activity" | "backups";
-type ActivityView = "summary" | "accounts" | "raw";
+type ActivityView = "summary" | "accounts" | "achievements" | "raw";
 const activityHints: Record<ActivityView, string> = {
   summary:
-    "One click summary per player and UTC day. Includes account events from the same seven days.",
-  accounts: "Recorded signups and sign-ins across all dates.",
-  raw: "Recorded signups, sign-ins, and individual clicks across all dates.",
+    "One click summary per player and UTC day, plus account events and unlocks from the same seven days.",
+  accounts: "Recorded signups, sign-ins, and sign-outs across all dates.",
+  achievements: "Recorded achievement unlocks across all dates.",
+  raw: "Recorded account events, individual clicks, and achievement unlocks across all dates.",
 };
 const emptyActivity: Record<ActivityView, string> = {
   summary: "No activity recorded in the last seven UTC days.",
   accounts: "No recorded account events.",
+  achievements: "No achievement unlocks recorded. Earlier unlocks may appear in player details.",
   raw: "No recorded activity yet.",
 };
+const badgeNames = new Map(badgesFor({}, emptyProgress, false).map(({ id, name }) => [id, name]));
 let tab: Tab = "overview";
 let playersPage = 1,
   activityPage = 1,
@@ -77,13 +82,23 @@ function node<K extends keyof HTMLElementTagNameMap>(
   return element;
 }
 function activityIcon(action: string) {
-  const names: Record<string, string> = { click: "click", sign_in: "key", signup: "players" };
+  const names: Record<string, string> = {
+    click: "click",
+    sign_in: "key",
+    sign_out: "logout",
+    signup: "players",
+  };
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"),
     use = document.createElementNS("http://www.w3.org/2000/svg", "use");
   svg.setAttribute("class", "icon");
-  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("viewBox", action === "achievement" ? "0 0 48 48" : "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
-  use.setAttribute("href", `/icons.svg#${names[action] || "activity"}`);
+  use.setAttribute(
+    "href",
+    action === "achievement"
+      ? "/achievement-icons.svg#medal"
+      : `/icons.svg#${names[action] || "activity"}`,
+  );
   svg.append(use);
   return svg;
 }
@@ -196,10 +211,12 @@ function pager(
 function report(error: unknown) {
   notice("#admin-error", requestError(error).message, true);
 }
-function reportDetail(error: unknown) {
-  notice("#detail-error", requestError(error).message, true);
+function reportDetail(selector: string, generation: number, error: unknown) {
+  if (generation === detailGeneration) notice(selector, requestError(error).message, true);
 }
 function activityLabel(event: Activity) {
+  if (event.achievement_id)
+    return `Earned ${badgeNames.get(event.achievement_id) ?? event.achievement_id}`;
   if (event.clicks) return `${number(event.clicks)} ${event.clicks === 1 ? "click" : "clicks"}`;
   return actionName[event.action] || event.action;
 }
@@ -426,6 +443,7 @@ function selectTab(next: Tab) {
 }
 async function detailActivity(generation: number) {
   if (generation !== detailGeneration || !selectedPlayer) return;
+  notice("#detail-activity-error", "");
   const page = detailActivityPage;
   const view = $<HTMLSelectElement>("#detail-activity-view").value as ActivityView;
   const data = await latestRead<Page<Activity>>(
@@ -443,10 +461,12 @@ async function detailActivity(generation: number) {
       detailActivityPage = page;
       await detailActivity(generation);
     },
-    reportDetail,
+    (error) => reportDetail("#detail-activity-error", generation, error),
   );
 }
 async function detailEntities(generation: number) {
+  if (generation !== detailGeneration || !selectedPlayer) return;
+  notice("#detail-entities-error", "");
   const page = detailEntityPage,
     data = await latestRead<Page<ArchivedEntity>>(
       "detail-entities",
@@ -468,10 +488,16 @@ async function detailEntities(generation: number) {
     cell(row, date(entity.modified_time), `Record: ${date(entity.updated_at)}`);
     body.append(row);
   }
-  pager("#detail-entities-pager", page, data.total, async (page) => {
-    detailEntityPage = page;
-    await detailEntities(generation);
-  });
+  pager(
+    "#detail-entities-pager",
+    page,
+    data.total,
+    async (page) => {
+      detailEntityPage = page;
+      await detailEntities(generation);
+    },
+    (error) => reportDetail("#detail-entities-error", generation, error),
+  );
 }
 function achievementItem(badge: Badge) {
   const item = node("li", "detail-achievement");
@@ -510,8 +536,11 @@ async function openPlayer(id: string) {
   if (!$<HTMLDialogElement>("#player-dialog").open)
     $<HTMLDialogElement>("#player-dialog").showModal();
   try {
-    const player = await request<AdminPlayerDetail>(`/api/admin/players/${id}`);
-    if (generation !== detailGeneration) return;
+    const player = await latestRead<AdminPlayerDetail>(
+      "detail-profile",
+      `/api/admin/players/${id}`,
+    );
+    if (!player || generation !== detailGeneration) return;
     $("#detail-title").textContent = player.username;
     const profile = $("#detail-profile");
     profile.replaceChildren();
@@ -661,7 +690,13 @@ $<HTMLFormElement>("#restore-form").addEventListener("submit", async (event) => 
 });
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tab]"))
   button.addEventListener("click", () => selectTab(button.dataset.tab as Tab));
-$<HTMLButtonElement>("#view-activity").addEventListener("click", () => selectTab("activity"));
+$<HTMLButtonElement>("#view-activity").addEventListener("click", () => {
+  activityPage = 1;
+  activityFilter = { view: "summary", userID: "" };
+  $<HTMLSelectElement>("#activity-view").value = "summary";
+  $<HTMLInputElement>("#activity-user").value = "";
+  selectTab("activity");
+});
 $<HTMLButtonElement>("#refresh").addEventListener("click", refresh);
 $<HTMLFormElement>("#player-search").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -679,14 +714,32 @@ $<HTMLFormElement>("#activity-filter").addEventListener("submit", async (event) 
   await loadActivity().catch(report);
 });
 $<HTMLSelectElement>("#detail-activity-view").addEventListener("change", () => {
+  const generation = detailGeneration;
   detailActivityPage = 1;
-  notice("#detail-error", "");
-  return detailActivity(detailGeneration).catch(reportDetail);
+  const body = $("#detail-activity");
+  body.replaceChildren();
+  emptyRow(body, 3, "Loading…");
+  $("#detail-activity-pager").replaceChildren();
+  $("#detail-activity-hint").textContent =
+    activityHints[$<HTMLSelectElement>("#detail-activity-view").value as ActivityView];
+  return detailActivity(generation).catch((error) => {
+    if (generation !== detailGeneration) return;
+    body.replaceChildren();
+    reportDetail("#detail-activity-error", generation, error);
+  });
 });
 $<HTMLButtonElement>("#close-detail").addEventListener("click", () =>
   $<HTMLDialogElement>("#player-dialog").close(),
 );
-$<HTMLDialogElement>("#player-dialog").addEventListener("close", () => detailGeneration++);
+$<HTMLDialogElement>("#player-dialog").addEventListener("close", () => {
+  if ($<HTMLDialogElement>("#player-dialog").open) return;
+  detailGeneration++;
+  selectedPlayer = null;
+  for (const key of ["detail-profile", "detail-activity", "detail-entities"]) {
+    pendingReads.get(key)?.abort();
+    pendingReads.delete(key);
+  }
+});
 (async () => {
   try {
     const user = await request<User>("/api/me");

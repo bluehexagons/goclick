@@ -49,7 +49,7 @@ type Counters struct {
 	SoundProfiles      ClickSoundProfiles
 }
 
-const schemaVersion = 11
+const schemaVersion = activitySchemaVersion
 
 type schemaTable struct {
 	name    string
@@ -134,17 +134,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_user_id ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS sessions_expires_at ON sessions(expires_at);
-CREATE TABLE IF NOT EXISTS player_activity (
-	id INTEGER PRIMARY KEY,
-	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-	action TEXT NOT NULL CHECK (action IN ('signup', 'sign_in', 'click')),
-	occurred_at TEXT NOT NULL,
-	click_count INTEGER
-);
-CREATE INDEX IF NOT EXISTS player_activity_user_time ON player_activity(user_id, id DESC);
-CREATE INDEX IF NOT EXISTS player_activity_time ON player_activity(occurred_at);
-CREATE INDEX IF NOT EXISTS player_activity_sign_in ON player_activity(user_id, occurred_at DESC) WHERE action='sign_in';
-CREATE INDEX IF NOT EXISTS player_activity_accounts ON player_activity(id DESC, user_id) WHERE action IN ('signup', 'sign_in');
+` + playerActivitySchema + playerActivityIndexes + `
 CREATE TABLE IF NOT EXISTS admin_audit (
 	id INTEGER PRIMARY KEY,
 	actor_id INTEGER,
@@ -245,11 +235,22 @@ func Open(path string) (*Store, error) {
 }
 
 func initializeSchema(ctx context.Context, db *sql.DB, currentVersion int) error {
+	upgradePlayerActivity := currentVersion >= 3 && currentVersion < activitySchemaVersion
+	if upgradePlayerActivity {
+		// The one-time table copy and index rebuild scale with the activity log.
+		// Keep SQLite's busy timeout and let the migration run to completion.
+		ctx = context.WithoutCancel(ctx)
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin schema upgrade: %w", err)
 	}
 	defer tx.Rollback()
+	if upgradePlayerActivity {
+		if err := migratePlayerActivity(ctx, tx); err != nil {
+			return fmt.Errorf("upgrade player activity: %w", err)
+		}
+	}
 	upgradeButtonAchievements := currentVersion == 8 || currentVersion == 9
 	if upgradeButtonAchievements {
 		if _, err := tx.ExecContext(ctx, `ALTER TABLE button_achievements RENAME TO previous_button_achievements`); err != nil {
@@ -644,12 +645,22 @@ func (s *Store) UseSession(ctx context.Context, rawToken []byte, now time.Time, 
 	return session, nil
 }
 
-func (s *Store) DeleteSession(ctx context.Context, rawToken []byte) error {
+// DeleteSession revokes the token and returns the account ID of a live
+// session. An expired or already revoked token produces no sign-out activity.
+func (s *Store) DeleteSession(ctx context.Context, rawToken []byte, now time.Time) (int64, error) {
 	hash := sha256.Sum256(rawToken)
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, hash[:]); err != nil {
-		return fmt.Errorf("delete session: %w", err)
+	var userID, expiresAt int64
+	err := s.db.QueryRowContext(ctx, `DELETE FROM sessions WHERE token_hash=? RETURNING user_id, expires_at`, hash[:]).Scan(&userID, &expiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
 	}
-	return nil
+	if err != nil {
+		return 0, fmt.Errorf("delete session: %w", err)
+	}
+	if expiresAt <= now.Unix() {
+		return 0, nil
+	}
+	return userID, nil
 }
 
 func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) error {
@@ -698,6 +709,7 @@ func (s *Store) IncrementWithClickFeedback(ctx context.Context, userID int64, no
 	if err != nil {
 		return Counters{}, err
 	}
+	before := counters
 	previous := counters.LastClickedAt
 	if previous != nil {
 		// Concurrent requests can reach the transaction in a different order
@@ -770,6 +782,9 @@ func (s *Store) IncrementWithClickFeedback(ctx context.Context, userID int64, no
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO player_activity(user_id,action,occurred_at,click_count) VALUES (?, 'click', ?, ?)`, userID, formatTime(now), counters.Clicks); err != nil {
 		return Counters{}, fmt.Errorf("record click activity: %w", err)
+	}
+	if err := recordAchievementUnlocks(ctx, tx, userID, before, counters, now); err != nil {
+		return Counters{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Counters{}, fmt.Errorf("commit click: %w", err)

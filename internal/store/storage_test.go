@@ -36,7 +36,7 @@ func TestStorageCountsHistoryAndIncludesCommittedWALPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	if stats.DatabaseBytes <= empty.DatabaseBytes || stats.ReusableBytes < 0 || stats.ReusableBytes > stats.DatabaseBytes ||
-		stats.ActivityRecords != 2 || stats.AuditRecords != 2 || stats.OldestActivityAt == nil {
+		stats.ActivityRecords != 3 || stats.AuditRecords != 2 || stats.OldestActivityAt == nil {
 		t.Fatalf("populated storage: %+v", stats)
 	}
 	if _, err := parseTime(*stats.OldestActivityAt); err != nil {

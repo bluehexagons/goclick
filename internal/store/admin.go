@@ -17,8 +17,12 @@ func (s *Store) UserByUsername(ctx context.Context, username string) (User, erro
 
 func allSchemaTables(version int) []schemaTable {
 	tables := append([]schemaTable{}, coreSchemaTables...)
+	activityColumns := strings.Split(playerActivityColumns, ",")
+	if version >= activitySchemaVersion {
+		activityColumns = append(activityColumns, "achievement_id")
+	}
 	tables = append(tables, archiveSchemaTable,
-		schemaTable{"player_activity", []string{"id", "user_id", "action", "occurred_at", "click_count"}},
+		schemaTable{"player_activity", activityColumns},
 		schemaTable{"admin_audit", []string{"id", "actor_id", "actor_username", "action", "target_user_id", "result", "details", "occurred_at"}})
 	if version >= 4 {
 		tables = append(tables, schemaTable{"rails_json_users", []string{"user_id", "payload"}})

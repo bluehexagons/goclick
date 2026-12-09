@@ -159,7 +159,7 @@ func (a *App) adminActivity(w http.ResponseWriter, r *http.Request) {
 	}
 	view := store.ActivityView(r.URL.Query().Get("view"))
 	switch view {
-	case "", store.ActivityRaw, store.ActivityAccounts, store.ActivitySummary:
+	case "", store.ActivityRaw, store.ActivityAccounts, store.ActivitySummary, store.ActivityAchievements:
 	default:
 		writeJSON(w, 400, map[string]string{"error": "Invalid activity view"})
 		return

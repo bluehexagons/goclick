@@ -149,7 +149,7 @@ func TestAdminStatsAndActivity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 4 || len(events) != 2 || events[0].Action != "click" || *events[0].ClickCount != 3 {
+	if total != 5 || len(events) != 2 || events[0].Action != "click" || *events[0].ClickCount != 3 {
 		t.Fatalf("activity: %+v total=%d", events, total)
 	}
 	if _, err := db.UserBySession(ctx, []byte("admin session"), now.Add(12*time.Hour)); err != nil {
@@ -315,6 +315,7 @@ func TestRestoreRejectsUntrustedAndInvalidBackups(t *testing.T) {
 		{"view", `CREATE VIEW uploaded AS SELECT * FROM users`},
 		{"extra table", `CREATE TABLE uploaded(value TEXT)`},
 		{"future schema", `PRAGMA user_version=999`},
+		{"unknown achievement", `UPDATE player_activity SET achievement_id='unknown-badge' WHERE action='achievement'`},
 		{"Go Click schema zero", `PRAGMA user_version=0`},
 		{"no administrator", `UPDATE users SET admin=0`},
 		{"bad credentials", `UPDATE users SET password_hash='malformed'`},
@@ -386,6 +387,7 @@ func TestVersionThreeBackupCanBeRestored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	prepareLegacyActivity(t, raw)
 	if _, err := raw.Exec(`DROP TABLE click_sound_profiles; DROP TABLE button_achievements; DROP TABLE click_achievements; DROP TABLE click_progress; DROP TABLE rails_json_users; DROP INDEX player_activity_sign_in; DROP INDEX player_activity_accounts; PRAGMA user_version=3`); err != nil {
 		t.Fatal(err)
 	}
@@ -414,6 +416,7 @@ func TestVersionFourBackupCanBeRestored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	prepareLegacyActivity(t, raw)
 	if _, err := raw.Exec(`DROP TABLE click_sound_profiles; DROP TABLE button_achievements; DROP TABLE click_achievements; DROP TABLE click_progress; DROP INDEX player_activity_sign_in; PRAGMA user_version=4`); err != nil {
 		t.Fatal(err)
 	}
@@ -459,6 +462,7 @@ func TestActivityFilteringAndSignInSurviveVersionFourUpgrade(t *testing.T) {
 		}
 	}
 	path := dbPath(t, db)
+	prepareLegacyActivity(t, db.db)
 	if _, err := db.db.Exec(`DROP TABLE click_sound_profiles; DROP TABLE button_achievements; DROP TABLE click_achievements; DROP TABLE click_progress; DROP INDEX player_activity_sign_in; PRAGMA user_version=4`); err != nil {
 		t.Fatal(err)
 	}
@@ -493,5 +497,18 @@ func TestActivityFilteringAndSignInSurviveVersionFourUpgrade(t *testing.T) {
 	players, _, err := upgraded.ListPlayers(ctx, "history_", "username", 25, 0)
 	if err != nil || len(players) != 2 || players[1].LastSignInAt != nil {
 		t.Fatalf("player list: %+v, %v", players, err)
+	}
+}
+
+func prepareLegacyActivity(t *testing.T, db *sql.DB) {
+	t.Helper()
+	if _, err := db.Exec(`
+		ALTER TABLE player_activity RENAME TO current_player_activity;
+		` + legacyPlayerActivityDDL + `;
+		INSERT INTO player_activity (` + playerActivityColumns + `)
+			SELECT ` + playerActivityColumns + ` FROM current_player_activity WHERE action IN ('signup', 'sign_in', 'click');
+		DROP TABLE current_player_activity;
+		` + playerActivityBaseIndexes + legacyPlayerAccountsDDL); err != nil {
+		t.Fatal(err)
 	}
 }

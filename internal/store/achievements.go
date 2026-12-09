@@ -46,15 +46,14 @@ func (a *ClickAchievements) unlock() {
 	}
 }
 
-// EarnedBadgeIDs derives account unlocks from durable click and streak data.
-// The IDs are part of the game API and are independent of display names.
-func (c Counters) EarnedBadgeIDs() []string {
+type badgeStatus struct {
+	id  string
+	won bool
+}
+
+func (c Counters) badgeStatuses() [24]badgeStatus {
 	p, a := c.Progress, c.Achievements
-	earned := make([]string, 0, 24)
-	for _, badge := range [...]struct {
-		id  string
-		won bool
-	}{
+	badges := [24]badgeStatus{
 		{"gone-click", c.Clicks >= 1},
 		{"sentence", c.Clicks >= 25},
 		{"paragraph", c.Clicks >= 100},
@@ -78,15 +77,46 @@ func (c Counters) EarnedBadgeIDs() []string {
 		{"off-grid", c.ButtonAchievements&OffGrid != 0},
 		{"parallel-outlet", c.ButtonAchievements&bothSockets == bothSockets},
 		{"sound-check", c.SoundProfiles.count() >= 5},
-	} {
+		{"recursion", false},
+	}
+	won := 0
+	for _, badge := range badges {
+		if badge.won {
+			won++
+		}
+	}
+	badges[len(badges)-1].won = won >= 10
+	return badges
+}
+
+// EarnedBadgeIDs derives account unlocks from durable click and streak data.
+// The IDs are part of the game API and are independent of display names.
+func (c Counters) EarnedBadgeIDs() []string {
+	badges := c.badgeStatuses()
+	earned := make([]string, 0, len(badges))
+	for _, badge := range badges {
 		if badge.won {
 			earned = append(earned, badge.id)
 		}
 	}
-	if len(earned) >= 10 {
-		earned = append(earned, "recursion")
-	}
 	return earned
+}
+
+func recordAchievementUnlocks(ctx context.Context, tx *sql.Tx, userID int64, before, after Counters, now time.Time) error {
+	previous := before.badgeStatuses()
+	for index, badge := range after.badgeStatuses() {
+		if !badge.won || previous[index].won {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO player_activity(user_id,action,occurred_at,achievement_id)
+			VALUES (?, 'achievement', ?, ?)
+			ON CONFLICT(user_id,achievement_id) WHERE action='achievement' DO NOTHING`,
+			userID, formatTime(now), badge.id); err != nil {
+			return fmt.Errorf("record achievement %s: %w", badge.id, err)
+		}
+	}
+	return nil
 }
 
 // record takes a batch of one or more clicks from the same UTC hour. The

@@ -82,14 +82,20 @@ parser.
 The overview, Activity tab, and player details group clicks by player and UTC
 day for today and the previous six days. Each summary shows the recorded click
 count for that day and the player's all-time total at the last recorded click in
-the group. Signup and sign-in events stay visible as individual rows. Use
-**Account events** to browse signups and sign-ins across all dates, or **All
-events** to inspect individual clicks. The Activity tab can filter any view by
-player ID.
+the group. Signups, sign-ins, explicit sign-outs, and achievement unlocks stay
+visible as individual rows. Use **Account events** for account history,
+**Achievements** for recorded unlocks across all dates, or **All events** to
+inspect individual clicks and other events. The Activity tab can filter any
+view by player ID.
 
-Signup, sign-in, and click activity is recorded transactionally with the related
-operation. Activity history starts with this release; earlier clicks are still
-included in all-time counters, but are not reconstructed as individual events.
+Signup, sign-in, click, and achievement activity is recorded transactionally
+with the related operation. Unlock history starts when schema version 12 goes
+live. Previously earned achievements still appear in player details, where their
+status is derived from saved progress. Clicks predating activity recording are
+included in all-time counters.
+The server records explicit sign-outs after revoking a live session. Session
+expiry and replacement do not create a sign-out event. If the activity write
+fails, the session stays revoked and the failure appears in the server log.
 Current counters and the lossless `rails_entities` migration archive are distinct.
 Custom entity kinds, nullable fields, IDs, and timestamps remain preserved.
 Ordinary admin JSON responses never include password hashes or session digests.
@@ -103,7 +109,7 @@ rows, achievement progress, player activity, and audit history. Store this
 recovery artifact privately.
 
 **Restore a database** accepts a full Go Click SQLite snapshot from schema
-versions 2 through 11, up to 128 MiB. Enter the current administrator's password
+versions 2 through 12, up to 128 MiB. Enter the current administrator's password
 and type `RESTORE` to confirm. Password attempts are
 rate limited. JSON endpoints retain their 8 KiB body limit; restore uses a
 separately bounded multipart upload. Rails databases and JSON exports are no
@@ -173,7 +179,7 @@ The database and native backup formats retain their existing integer IDs.
 | GET | `/api/admin/players` | Player list; `q` search and `sort=recent\|clicks\|username` |
 | GET | `/api/admin/players/{id}` | Player account details, active session count, counters and achievement progress |
 | GET | `/api/admin/players/{id}/entities` | Paginated lossless Rails entity archive |
-| GET | `/api/admin/activity` | Paginated events; optional `user_id` and `view=raw\|summary\|accounts` (default `raw`) |
+| GET | `/api/admin/activity` | Paginated events; optional `user_id` and `view=raw\|summary\|accounts\|achievements` (default `raw`) |
 | GET | `/api/admin/audit` | Paginated administrative history |
 | POST | `/api/admin/backups/export` | SQLite download; JSON `{ "password": "..." }` |
 | POST | `/api/admin/backups/restore` | Multipart `password`, `confirmation=RESTORE`, `backup`; Go Click SQLite only |
@@ -181,6 +187,7 @@ The database and native backup formats retain their existing integer IDs.
 In the `summary` view, click items include a `clicks` field with the number of
 click events grouped into that row. The existing `click_count` field is the
 player's saved all-time total at the event. Pagination counts displayed rows.
+An `achievement` event includes the game's stable `achievement_id`.
 
 Mutations keep the server's cross-origin protection and security headers.
 Downloads and admin pages use `Cache-Control: no-store`. Audit history records

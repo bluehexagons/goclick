@@ -132,10 +132,6 @@ func validateBackup(ctx context.Context, db *sql.DB) (int, error) {
 	if version < 5 {
 		delete(expected, "player_activity_sign_in")
 	}
-	// This index can be rebuilt from the activity rows in existing backups.
-	if _, present := actual["player_activity_accounts"]; !present {
-		delete(expected, "player_activity_accounts")
-	}
 	if version < 6 {
 		delete(expected, "click_progress")
 	}
@@ -144,6 +140,19 @@ func validateBackup(ctx context.Context, db *sql.DB) (int, error) {
 	}
 	if version < 11 {
 		delete(expected, "click_sound_profiles")
+	}
+	if version < activitySchemaVersion {
+		if version >= 3 {
+			expected["player_activity"] = "table:" + strings.Join(strings.Fields(legacyPlayerActivityDDL), " ")
+			// Some older releases did not include the derived account index.
+			if _, present := actual["player_activity_accounts"]; present {
+				expected["player_activity_accounts"] = "index:" + legacyPlayerAccountsDDL
+			} else {
+				delete(expected, "player_activity_accounts")
+			}
+		}
+		delete(expected, "player_activity_achievements")
+		delete(expected, "player_activity_achievement_once")
 	}
 	switch {
 	case version < 8:
@@ -233,6 +242,11 @@ func validateBackup(ctx context.Context, db *sql.DB) (int, error) {
 		}
 		if invalid != 0 {
 			return 0, errors.New("backup contains invalid field types")
+		}
+	}
+	if version >= activitySchemaVersion {
+		if err := validateAchievementActivity(ctx, db); err != nil {
+			return 0, err
 		}
 	}
 	users, err := db.QueryContext(ctx, `SELECT id,username,email,password_hash,admin,created_at,updated_at FROM users`)
@@ -433,7 +447,12 @@ func (s *Store) Restore(ctx context.Context, path, recoveryDirectory string, act
 		}
 	}
 	if version >= 3 {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO main.player_activity SELECT id,user_id,action,occurred_at,click_count FROM restore_source.player_activity`); err != nil {
+		columns := playerActivityColumns
+		if version >= activitySchemaVersion {
+			columns += ",achievement_id"
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO main.player_activity (`+columns+`)
+			SELECT `+columns+` FROM restore_source.player_activity`); err != nil {
 			return result, err
 		}
 		// Retain live audit history, and merge older snapshot history without

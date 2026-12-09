@@ -133,12 +133,43 @@ func TestRenewalPersistsAndNeverRevivesRevokedSessions(t *testing.T) {
 			}
 		})
 	}
-	if err := db.DeleteSession(ctx, token); err != nil {
+	if _, err := db.DeleteSession(ctx, token, now); err != nil {
 		t.Fatal(err)
 	}
 	requests.Wait()
 	if _, err := db.UseSession(ctx, token, now.Add(49*time.Hour), lifetime); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("renewal resurrected a revoked session: %v", err)
+	}
+}
+
+func TestLogoutRevokesSessionEvenWhenActivityWriteFails(t *testing.T) {
+	db := openTestStore(t)
+	user := createTestUser(t, db, "logout_player")
+	ctx := context.Background()
+	now := time.Now().UTC()
+	live, expired := []byte("live logout token"), []byte("expired logout token")
+	if err := db.CreateSession(ctx, live, user.ID, now.Add(time.Hour), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateSession(ctx, expired, user.ID, now, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := db.DeleteSession(ctx, expired, now); err != nil || id != 0 {
+		t.Fatalf("expired session returned account %d, %v", id, err)
+	}
+	if _, err := db.db.Exec(`CREATE TRIGGER fail_logout_activity BEFORE INSERT ON player_activity
+		WHEN NEW.action='sign_out' BEGIN SELECT RAISE(ABORT, 'activity unavailable'); END`); err != nil {
+		t.Fatal(err)
+	}
+	id, err := db.DeleteSession(ctx, live, now)
+	if err != nil || id != user.ID {
+		t.Fatalf("live session returned account %d, %v", id, err)
+	}
+	if err := db.RecordSignOut(ctx, id, now); err == nil {
+		t.Fatal("activity unexpectedly succeeded")
+	}
+	if _, err := db.UserBySession(ctx, live, now); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("failed activity left a live session: %v", err)
 	}
 }
 

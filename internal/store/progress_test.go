@@ -65,6 +65,7 @@ func TestVersionFiveProgressUsesClickDatesAndImportedStreak(t *testing.T) {
 	user := createTestUser(t, db, "historical_week")
 	ctx := context.Background()
 	last := time.Date(2026, 1, 11, 22, 0, 0, 0, time.UTC)
+	prepareLegacyActivity(t, db.db)
 	if _, err := db.db.Exec(`DROP TABLE click_sound_profiles; DROP TABLE button_achievements; DROP TABLE click_achievements; DROP TABLE click_progress; PRAGMA user_version=5`); err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,7 @@ import (
 	"net/http/cookiejar"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -128,14 +129,24 @@ func TestAdminPlayerStatsResponsesAndFilters(t *testing.T) {
 		Total int64
 	}
 	decodeResponse(t, response, &activity)
-	if len(activity.Items) != 1 || activity.Items[0].UserID != id || activity.Items[0].Action != "click" || activity.Total != 3 {
+	if len(activity.Items) != 1 || activity.Items[0].UserID != id || activity.Items[0].AchievementID != "gone-click" || activity.Total != 4 {
 		t.Fatalf("activity: %+v", activity)
 	}
-	response = jsonRequest(t, client, "GET", "http://goclick.test/api/admin/activity?view=summary&limit=1", nil, nil)
+	activity.Items = nil
+	response = jsonRequest(t, client, "GET", "http://goclick.test/api/admin/activity?view=summary&limit=2", nil, nil)
 	decodeResponse(t, response, &activity)
-	if len(activity.Items) != 1 || activity.Items[0].Clicks != 1 || activity.Total != 3 {
+	if len(activity.Items) != 2 || activity.Items[0].AchievementID != "gone-click" || activity.Items[0].Clicks != 0 ||
+		activity.Items[1].Clicks != 1 || activity.Items[1].AchievementID != "" || activity.Total != 4 {
 		t.Fatalf("activity summary: %+v", activity)
 	}
+	activity.Items = nil
+	response = jsonRequest(t, client, "GET", "http://goclick.test/api/admin/activity?view=achievements&user_id=1", nil, nil)
+	decodeResponse(t, response, &activity)
+	if len(activity.Items) != 1 || activity.Items[0].Action != "achievement" ||
+		activity.Items[0].AchievementID != "gone-click" || activity.Total != 1 {
+		t.Fatalf("achievement activity: %+v", activity)
+	}
+	activity.Items = nil
 	response = jsonRequest(t, client, "GET", "http://goclick.test/api/admin/activity?view=accounts&user_id=1", nil, nil)
 	decodeResponse(t, response, &activity)
 	if len(activity.Items) != 2 || activity.Items[0].Action != "sign_in" || activity.Items[1].Action != "signup" || activity.Total != 2 {
@@ -153,6 +164,44 @@ func TestAdminPlayerStatsResponsesAndFilters(t *testing.T) {
 		t.Fatal("missing player did not return 404")
 	}
 	response.Body.Close()
+}
+
+func TestAdminAccountActivityRecordsExplicitSignOutOnce(t *testing.T) {
+	app, _, admin, _ := adminTestApp(t)
+	player := &http.Client{Transport: handlerTransport{handler: app.Handler()}}
+	const baseURL = "http://goclick.test"
+	response := jsonRequest(t, player, "POST", baseURL+"/api/auth/signup", map[string]string{
+		"username": "signout_player", "password": "password123",
+	}, nil)
+	if response.StatusCode != http.StatusCreated || len(response.Cookies()) != 1 {
+		t.Fatalf("signup = %d: %s", response.StatusCode, readBody(t, response))
+	}
+	cookie := response.Cookies()[0]
+	session := map[string]string{"Cookie": cookie.Name + "=" + cookie.Value}
+	var created struct{ User publicUserResponse }
+	decodeResponse(t, response, &created)
+	for _, path := range []string{"/api/auth/logout", "/auth/logout"} {
+		response = jsonRequest(t, player, "DELETE", baseURL+path, nil, session)
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("logout = %d: %s", response.StatusCode, readBody(t, response))
+		}
+		response.Body.Close()
+	}
+	response = jsonRequest(t, player, "GET", baseURL+"/api/me", nil, session)
+	if response.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("revoked token = %d: %s", response.StatusCode, readBody(t, response))
+	}
+	response.Body.Close()
+	response = jsonRequest(t, admin, "GET", baseURL+"/api/admin/activity?view=accounts&user_id="+strconv.FormatInt(created.User.ID, 10), nil, nil)
+	var activity struct {
+		Items []store.Activity
+		Total int64
+	}
+	decodeResponse(t, response, &activity)
+	if len(activity.Items) != 3 || activity.Total != 3 || activity.Items[0].Action != "sign_out" ||
+		activity.Items[1].Action != "sign_in" || activity.Items[2].Action != "signup" {
+		t.Fatalf("account history: %+v", activity)
+	}
 }
 
 func TestAPIIdentifiersPreserveAdjacent64BitIDs(t *testing.T) {
