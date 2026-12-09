@@ -2425,6 +2425,30 @@
     }
   };
 
+  // frontend/achievement-messages.ts
+  var englishBadgeRequirements = {
+    soundCheckGoal: "Save a click with each of {count} different sound profiles.",
+    chickenDinnerGoal: "Score {count} in Fortnight activity by saving a click on each of 14 consecutive UTC days.",
+    firstClick: "Save your first click.",
+    clickMilestone: "{count} clicks in total.",
+    consecutiveDays: "{duration} in a row (UTC). Click at least once each day.",
+    consecutiveWeeks: "{duration} in a row (UTC). Click at least once each week.",
+    dayClickGoal: "{count} clicks in one UTC day.",
+    weekClickGoal: "{count} clicks in one UTC week (Monday\u2013Sunday).",
+    monthClickGoal: "{count} clicks in one UTC calendar month.",
+    distinctHoursGoal: "Click in {count} different UTC hours on the same day.",
+    distinctDaysGoal: "Click on {count} different UTC days. Gaps are allowed.",
+    distinctMonthsGoal: "Click in {count} different UTC calendar months. Gaps are allowed.",
+    otherAchievementsGoal: "Earn {count} other achievements.",
+    reconnectPlugGoal: "Pull the button away in different directions until the plug comes free, then guide it back into a socket.",
+    slackCordGoal: "With the plug disconnected, tap it to slacken the cord, then save a click.",
+    resetOutletGoal: "Use TEST on the outlet, then use RESET. Keyboard players can Tab from Click to the outlet.",
+    reboundGoal: "Pull the button at least a quarter of its width (and at least 48 px), then release to save a click with the plug still seated. The button must spring back.",
+    holdThatThoughtGoal: "When the button shows a surprise translation, hold it for two seconds, then release to save a click.",
+    offGridGoal: "Save a click while the plug is disconnected.",
+    parallelOutletGoal: "Reconnect the plug to each of the outlet\u2019s two sockets."
+  };
+
   // frontend/option-messages.ts
   var englishOptions = {
     preferencesStored: "Saved in this browser.",
@@ -3251,11 +3275,10 @@
   // frontend/messages.ts
   var english = {
     ...englishOptions,
+    ...englishBadgeRequirements,
     enterImmersion: "Enter immersion mode",
     leaveImmersion: "Exit immersion",
-    soundCheckGoal: "Save a click with each of {count} different sound profiles.",
     fortnightActivity: "Fortnight activity",
-    chickenDinnerGoal: "Score {count} in Fortnight activity by saving a click on each of 14 consecutive UTC days.",
     outOf: "{count} / {total}",
     daysActive: "Active days: {count}",
     activityNote: "Counts the 14 days through your last saved click. Clicking on consecutive days earns bonus points.",
@@ -3266,17 +3289,6 @@
     achievements: "Achievements",
     offlineAchievements: "Offline achievements",
     weekRule: "One saved click counts for the week, Monday through Sunday (UTC).",
-    firstClick: "Save your first click.",
-    clickMilestone: "{count} clicks in total.",
-    consecutiveDays: "{duration} in a row (UTC). Click at least once each day.",
-    consecutiveWeeks: "{duration} in a row (UTC). Click at least once each week.",
-    dayClickGoal: "{count} clicks in one UTC day.",
-    weekClickGoal: "{count} clicks in one UTC week (Monday\u2013Sunday).",
-    monthClickGoal: "{count} clicks in one UTC calendar month.",
-    distinctHoursGoal: "Click in {count} different UTC hours on the same day.",
-    distinctDaysGoal: "Click on {count} different UTC days. Gaps are allowed.",
-    distinctMonthsGoal: "Click in {count} different UTC calendar months. Gaps are allowed.",
-    otherAchievementsGoal: "Earn {count} other achievements.",
     earned: "Earned",
     locked: "Locked",
     allAchievements: "All",
@@ -3313,13 +3325,6 @@
     refresh: "Refresh counter",
     share: "Share",
     shareHint: "Preview stats for sharing",
-    reconnectPlugGoal: "Pull the button away in different directions until the plug comes free, then guide it back into a socket.",
-    slackCordGoal: "With the plug disconnected, tap it to slacken the cord, then save a click.",
-    resetOutletGoal: "Use TEST on the outlet, then use RESET. Keyboard players can Tab from Click to the outlet.",
-    reboundGoal: "Pull the button at least a quarter of its width (and at least 48 px), then release to save a click with the plug still seated. The button must spring back.",
-    holdThatThoughtGoal: "When the button shows a surprise translation, hold it for two seconds, then release to save a click.",
-    offGridGoal: "Save a click while the plug is disconnected.",
-    parallelOutletGoal: "Reconnect the plug to each of the outlet\u2019s two sockets.",
     thoughtAvailable: "Surprise translation. Hold the button for two seconds.",
     thoughtReady: "Release the button now.",
     buttonAchievementError: "Couldn\u2019t save the button achievement. Try the interaction again.",
@@ -4974,8 +4979,11 @@
   function languageDirection(code = language) {
     return languages.find((item) => item.code === code)?.dir ?? "ltr";
   }
+  function messagesFor(code = language) {
+    return code === "en" ? english : translations[code];
+  }
   function message2(key, parameters = {}, code = language) {
-    const messages = code === "en" ? english : translations[code];
+    const messages = messagesFor(code);
     return messages[key].replace(
       /\{(\w+)\}/g,
       (token, name) => Object.hasOwn(parameters, name) ? String(parameters[name]) : token
@@ -6929,28 +6937,30 @@
 
   // frontend/achievements.ts
   var translatedRequirements = /* @__PURE__ */ new Map();
-  function requirement(goal, target, language2) {
+  function requirement(goal, target, language2, messages) {
     const key = `${language2}:${goal}:${target}`;
     const cached = translatedRequirements.get(key);
     if (cached !== void 0) return cached;
     let description;
-    if (goal === "firstClick") description = message2(goal, {}, language2);
+    if (goal === "firstClick") description = messages[goal];
     else if (goal === "dayStreak" || goal === "weekStreak") {
-      const duration = formatUnit(target, goal === "dayStreak" ? "day" : "week", language2);
-      description = message2(
-        goal === "dayStreak" ? "consecutiveDays" : "consecutiveWeeks",
-        { duration },
-        language2
+      const duration = new Intl.NumberFormat(language2, {
+        style: "unit",
+        unit: goal === "dayStreak" ? "day" : "week",
+        unitDisplay: "long"
+      }).format(target);
+      description = messages[goal === "dayStreak" ? "consecutiveDays" : "consecutiveWeeks"].replace(
+        "{duration}",
+        duration
       );
     } else {
-      description = message2(goal, { count: formatNumber(target, language2) }, language2);
+      description = messages[goal].replace("{count}", new Intl.NumberFormat(language2).format(target));
     }
     translatedRequirements.set(key, description);
     return description;
   }
-  function badgesFor(data, progress, local) {
+  function badgesFor(data, progress, local, language2 = "en", messages = englishBadgeRequirements) {
     const accountBadges = new Set(data.earned_badges);
-    const language2 = currentLanguage();
     const clicks = data.click_count?.count ?? 0;
     const calendar = data.achievements ?? emptyClickAchievements;
     const last = Date.parse(data.click_count?.modified_time ?? "");
@@ -6966,7 +6976,7 @@
         icon,
         name,
         hint,
-        description: requirement(goal, target, language2),
+        description: requirement(goal, target, language2, messages),
         earned: earned2,
         meter: { count: earned2 ? target : Math.min(target, current), total: target }
       };
@@ -7305,7 +7315,8 @@
     });
   }
   function renderAchievements(data, progress, local, announce) {
-    const next = badgesFor(data, progress, local);
+    const language2 = currentLanguage();
+    const next = badgesFor(data, progress, local, language2, messagesFor(language2));
     const key = `${currentLanguage()}:${next.map(({ earned, meter: meter2 }) => `${Number(earned)}-${meter2.count}`).join(",")}`;
     if (key === badgeKey) return;
     if (announce && badges.length) {

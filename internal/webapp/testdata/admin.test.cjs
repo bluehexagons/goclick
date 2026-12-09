@@ -122,7 +122,16 @@ test("adjacent 64-bit player IDs retain exact detail, activity, and archive URLs
     requests.push(url);
     if (url.startsWith("/api/admin/players?")) return response({ items: players, total: 2 });
     const player = players.find((player) => url === `/api/admin/players/${player.id}`);
-    return response(player ?? { items: [], total: 0 });
+    if (!player) return response({ items: [], total: 0 });
+    return response({
+      ...player,
+      active_sessions: 1,
+      counters: {
+        click_count: { count: 1 },
+        progress: { week_streak: 1, best_day_streak: 1, best_week_streak: 1, recent_days: 1 },
+        earned_badges: ["gone-click"],
+      },
+    });
   });
   await context.loadPlayers();
   for (const [index, player] of players.entries()) {
@@ -136,6 +145,9 @@ test("adjacent 64-bit player IDs retain exact detail, activity, and archive URLs
     ]);
     assert.equal(element("#detail-title").textContent, player.username);
     assert.match(element("#detail-profile").textContent, new RegExp(`Player ID ${player.id}`));
+    assert.match(element("#detail-profile").textContent, /Active sessions 1/);
+    assert.match(element("#detail-earned").textContent, /Gone Click/);
+    assert.match(element("#detail-locked").textContent, /Sentence/);
     assert.equal(element("#detail-content").hidden, false);
   }
 });

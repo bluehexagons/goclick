@@ -104,7 +104,7 @@ func (a *App) adminPlayer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	player, err := a.store.AdminPlayer(r.Context(), id)
+	detail, err := a.store.AdminPlayerDetail(r.Context(), id, a.now())
 	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, 404, map[string]string{"error": "Player not found"})
 		return
@@ -113,7 +113,11 @@ func (a *App) adminPlayer(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "read admin player", err)
 		return
 	}
-	writeJSON(w, 200, player)
+	writeJSON(w, 200, struct {
+		store.AdminPlayer
+		Counters       entitiesResponse `json:"counters"`
+		ActiveSessions int64            `json:"active_sessions"`
+	}{detail.AdminPlayer, entityResponse(detail.Counters), detail.ActiveSessions})
 }
 func (a *App) adminEntities(w http.ResponseWriter, r *http.Request) {
 	id, ok := playerID(w, r)

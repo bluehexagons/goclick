@@ -142,7 +142,7 @@
             <div class="section-heading">
               <div>
                 <h2 id="players-title">All players</h2>
-                <p class="muted">Inspect counters, account details, and recorded activity.</p>
+                <p class="muted">Inspect achievements, account details, and recorded activity.</p>
               </div>
             </div>
             <form id="player-search" class="filters">
@@ -171,6 +171,7 @@
                     <th>Clicks</th>
                     <th>Day / month / year</th>
                     <th>Last click</th>
+                    <th>Last sign-in</th>
                     <th>Joined</th>
                   </tr>
                 </thead>
@@ -411,6 +412,17 @@
       <div id="detail-error" class="notice notice-error" role="alert" hidden></div>
       <div id="detail-content">
         <dl id="detail-profile" class="detail-profile"></dl>
+        <h3>Achievements <span id="detail-achievement-count" class="muted"></span></h3>
+        <p id="detail-no-achievements" class="muted" hidden>No achievements earned yet.</p>
+        <ul
+          id="detail-earned"
+          class="detail-achievement-list"
+          aria-label="Earned achievements"
+        ></ul>
+        <details id="detail-remaining">
+          <summary id="detail-locked-count">Locked achievements</summary>
+          <ul id="detail-locked" class="detail-achievement-list"></ul>
+        </details>
         <h3>Recorded activity</h3>
         <div class="table-wrap">
           <table>

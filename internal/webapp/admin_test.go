@@ -112,6 +112,16 @@ func TestAdminPlayerStatsResponsesAndFilters(t *testing.T) {
 			t.Fatalf("%s may be cached", path)
 		}
 	}
+	response = jsonRequest(t, client, "GET", "http://goclick.test/api/admin/players/1", nil, nil)
+	var detail struct {
+		Counters       entitiesResponse `json:"counters"`
+		ActiveSessions int64            `json:"active_sessions"`
+	}
+	decodeResponse(t, response, &detail)
+	if detail.ActiveSessions != 1 || detail.Counters.Progress == nil || detail.Counters.Progress.BestDayStreak != 1 ||
+		len(detail.Counters.EarnedBadges) != 1 || detail.Counters.EarnedBadges[0] != "gone-click" {
+		t.Fatalf("player detail: %+v", detail)
+	}
 	response = jsonRequest(t, client, "GET", "http://goclick.test/api/admin/activity?user_id=1&limit=1", nil, nil)
 	var activity struct {
 		Items []store.Activity

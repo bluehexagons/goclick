@@ -1,4 +1,4 @@
-import { currentLanguage, formatNumber, formatUnit, message as t } from "./i18n.js";
+import { englishBadgeRequirements } from "./achievement-messages.js";
 import type { Language } from "./i18n.js";
 import { buttonAchievementBits } from "./types.js";
 import type { ClickProgress, Counters } from "./types.js";
@@ -54,30 +54,39 @@ type Goal =
   | "soundCheckGoal";
 
 const translatedRequirements = new Map<string, string>();
-function requirement(goal: Goal, target: number, language: Language) {
+type BadgeRequirements = typeof englishBadgeRequirements;
+function requirement(goal: Goal, target: number, language: Language, messages: BadgeRequirements) {
   const key = `${language}:${goal}:${target}`;
   const cached = translatedRequirements.get(key);
   if (cached !== undefined) return cached;
 
   let description: string;
-  if (goal === "firstClick") description = t(goal, {}, language);
+  if (goal === "firstClick") description = messages[goal];
   else if (goal === "dayStreak" || goal === "weekStreak") {
-    const duration = formatUnit(target, goal === "dayStreak" ? "day" : "week", language);
-    description = t(
-      goal === "dayStreak" ? "consecutiveDays" : "consecutiveWeeks",
-      { duration },
-      language,
+    const duration = new Intl.NumberFormat(language, {
+      style: "unit",
+      unit: goal === "dayStreak" ? "day" : "week",
+      unitDisplay: "long",
+    }).format(target);
+    description = messages[goal === "dayStreak" ? "consecutiveDays" : "consecutiveWeeks"].replace(
+      "{duration}",
+      duration,
     );
   } else {
-    description = t(goal, { count: formatNumber(target, language) }, language);
+    description = messages[goal].replace("{count}", new Intl.NumberFormat(language).format(target));
   }
   translatedRequirements.set(key, description);
   return description;
 }
 
-export function badgesFor(data: Counters, progress: ClickProgress, local: boolean): Badge[] {
+export function badgesFor(
+  data: Counters,
+  progress: ClickProgress,
+  local: boolean,
+  language: Language = "en",
+  messages: BadgeRequirements = englishBadgeRequirements,
+): Badge[] {
   const accountBadges = new Set(data.earned_badges);
-  const language = currentLanguage();
   const clicks = data.click_count?.count ?? 0;
   const calendar = data.achievements ?? emptyClickAchievements;
   const last = Date.parse(data.click_count?.modified_time ?? "");
@@ -104,7 +113,7 @@ export function badgesFor(data: Counters, progress: ClickProgress, local: boolea
       icon,
       name,
       hint,
-      description: requirement(goal, target, language),
+      description: requirement(goal, target, language, messages),
       earned,
       meter: { count: earned ? target : Math.min(target, current), total: target },
     };

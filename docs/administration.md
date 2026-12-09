@@ -69,9 +69,10 @@ before following the [offline recovery procedure](backups.md#restore-while-stopp
 The overview shows players, administrators, all-time clicks, players who clicked
 in the past 24 hours, recent click events, active sessions, and daily clicks for
 the past seven UTC days. The player list supports username/email search,
-pagination, and sorting by last click, clicks, or username. A player detail
-panel shows account timestamps, email, current counters, streaks, last recorded
-sign-in, recorded activity, and paginated historical Rails entities from either
+pagination, sorting by last click, clicks, or username, and the last recorded
+sign-in. Player details show account timestamps, email, active session count,
+click totals, streak records, earned achievements, and progress toward locked
+achievements. They also show recorded activity and paginated Rails entities from either
 archive format. JSON archive rows identify their source and show omitted row timestamps as unavailable.
 The panel displays timestamps in your browser's timezone. Legacy timestamps
 without an offset are interpreted as UTC, matching the server's native backup
@@ -161,7 +162,7 @@ The database and native backup formats retain their existing integer IDs.
 | GET | `/api/admin/overview` | Aggregate counters, active players/sessions, daily clicks |
 | GET | `/api/admin/storage` | Database allocation/history counts, local recovery snapshot inventory, restore upload limit |
 | GET | `/api/admin/players` | Player list; `q` search and `sort=recent\|clicks\|username` |
-| GET | `/api/admin/players/{id}` | Player account/counter details |
+| GET | `/api/admin/players/{id}` | Player account details, active session count, counters and achievement progress |
 | GET | `/api/admin/players/{id}/entities` | Paginated lossless Rails entity archive |
 | GET | `/api/admin/activity` | Paginated events; optional `user_id` |
 | GET | `/api/admin/audit` | Paginated administrative history |

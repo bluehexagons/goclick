@@ -105,6 +105,17 @@ type AdminPlayer struct {
 	LastSignInAt  *string `json:"last_sign_in_at"`
 }
 
+type AdminPlayerDetail struct {
+	AdminPlayer
+	Counters       Counters
+	ActiveSessions int64
+}
+
+const adminPlayersQuery = `SELECT u.id,u.username,u.email,u.admin,u.created_at,u.updated_at,
+	COALESCE(c.click_count,0),COALESCE(c.day_streak,0),COALESCE(c.month_streak,0),COALESCE(c.year_streak,0),c.last_clicked_at,
+	(SELECT occurred_at FROM player_activity WHERE user_id=u.id AND action='sign_in' ORDER BY goclick_time_key(occurred_at) DESC LIMIT 1)
+	FROM users u LEFT JOIN counters c ON c.user_id=u.id`
+
 type Activity struct {
 	ID         int64  `json:"id,string"`
 	UserID     int64  `json:"user_id,string"`
@@ -181,10 +192,7 @@ func (s *Store) ListPlayers(ctx context.Context, search, sort string, limit, off
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE username LIKE ? ESCAPE '\' OR email LIKE ? ESCAPE '\'`, pattern, pattern).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT u.id,u.username,u.email,u.admin,u.created_at,u.updated_at,
-		COALESCE(c.click_count,0),COALESCE(c.day_streak,0),COALESCE(c.month_streak,0),COALESCE(c.year_streak,0),c.last_clicked_at,
-		(SELECT occurred_at FROM player_activity WHERE user_id=u.id AND action='sign_in' ORDER BY goclick_time_key(occurred_at) DESC LIMIT 1)
-		FROM users u LEFT JOIN counters c ON c.user_id=u.id
+	rows, err := s.db.QueryContext(ctx, adminPlayersQuery+`
 		WHERE u.username LIKE ? ESCAPE '\' OR u.email LIKE ? ESCAPE '\'
 		ORDER BY `+order+` LIMIT ? OFFSET ?`, pattern, pattern, limit, offset)
 	if err != nil {
@@ -212,10 +220,26 @@ func scanAdminPlayer(row rowScanner) (AdminPlayer, error) {
 }
 
 func (s *Store) AdminPlayer(ctx context.Context, id int64) (AdminPlayer, error) {
-	return scanAdminPlayer(s.db.QueryRowContext(ctx, `SELECT u.id,u.username,u.email,u.admin,u.created_at,u.updated_at,
-		COALESCE(c.click_count,0),COALESCE(c.day_streak,0),COALESCE(c.month_streak,0),COALESCE(c.year_streak,0),c.last_clicked_at,
-		(SELECT occurred_at FROM player_activity WHERE user_id=u.id AND action='sign_in' ORDER BY goclick_time_key(occurred_at) DESC LIMIT 1)
-		FROM users u LEFT JOIN counters c ON c.user_id=u.id WHERE u.id=?`, id))
+	return scanAdminPlayer(s.db.QueryRowContext(ctx, adminPlayersQuery+` WHERE u.id=?`, id))
+}
+
+func (s *Store) AdminPlayerDetail(ctx context.Context, id int64, now time.Time) (AdminPlayerDetail, error) {
+	var detail AdminPlayerDetail
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return detail, err
+	}
+	defer tx.Rollback()
+	detail.AdminPlayer, err = scanAdminPlayer(tx.QueryRowContext(ctx, adminPlayersQuery+` WHERE u.id=?`, id))
+	if err != nil {
+		return detail, err
+	}
+	detail.Counters, _, _, err = readCounters(ctx, tx, id)
+	if err != nil {
+		return detail, err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions WHERE user_id=? AND expires_at>?`, id, now.Unix()).Scan(&detail.ActiveSessions)
+	return detail, err
 }
 
 func (s *Store) Activity(ctx context.Context, userID int64, limit, offset int) ([]Activity, int64, error) {

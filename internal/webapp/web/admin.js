@@ -241,6 +241,328 @@
     return new Date(instant.getTime() - offset);
   }
 
+  // frontend/achievement-messages.ts
+  var englishBadgeRequirements = {
+    soundCheckGoal: "Save a click with each of {count} different sound profiles.",
+    chickenDinnerGoal: "Score {count} in Fortnight activity by saving a click on each of 14 consecutive UTC days.",
+    firstClick: "Save your first click.",
+    clickMilestone: "{count} clicks in total.",
+    consecutiveDays: "{duration} in a row (UTC). Click at least once each day.",
+    consecutiveWeeks: "{duration} in a row (UTC). Click at least once each week.",
+    dayClickGoal: "{count} clicks in one UTC day.",
+    weekClickGoal: "{count} clicks in one UTC week (Monday\u2013Sunday).",
+    monthClickGoal: "{count} clicks in one UTC calendar month.",
+    distinctHoursGoal: "Click in {count} different UTC hours on the same day.",
+    distinctDaysGoal: "Click on {count} different UTC days. Gaps are allowed.",
+    distinctMonthsGoal: "Click in {count} different UTC calendar months. Gaps are allowed.",
+    otherAchievementsGoal: "Earn {count} other achievements.",
+    reconnectPlugGoal: "Pull the button away in different directions until the plug comes free, then guide it back into a socket.",
+    slackCordGoal: "With the plug disconnected, tap it to slacken the cord, then save a click.",
+    resetOutletGoal: "Use TEST on the outlet, then use RESET. Keyboard players can Tab from Click to the outlet.",
+    reboundGoal: "Pull the button at least a quarter of its width (and at least 48 px), then release to save a click with the plug still seated. The button must spring back.",
+    holdThatThoughtGoal: "When the button shows a surprise translation, hold it for two seconds, then release to save a click.",
+    offGridGoal: "Save a click while the plug is disconnected.",
+    parallelOutletGoal: "Reconnect the plug to each of the outlet\u2019s two sockets."
+  };
+
+  // frontend/types.ts
+  var buttonAchievementBits = {
+    reconnect: 1,
+    slackClick: 2,
+    reset: 4,
+    rebound: 8,
+    holdThatThought: 16,
+    offGrid: 32,
+    topSocket: 64,
+    bottomSocket: 128
+  };
+  var buttonAchievementMask = buttonAchievementBits.reconnect | buttonAchievementBits.slackClick | buttonAchievementBits.reset | buttonAchievementBits.rebound | buttonAchievementBits.holdThatThought | buttonAchievementBits.offGrid | buttonAchievementBits.topSocket | buttonAchievementBits.bottomSocket;
+
+  // frontend/progress.ts
+  var fortnight = 14;
+  var fortnightMask = (1 << fortnight) - 1;
+  var dayMilliseconds = 864e5;
+  function utcDay(time) {
+    return Math.floor(time / dayMilliseconds);
+  }
+  function utcWeek(day) {
+    return Math.floor((day + 3) / 7);
+  }
+  function sameUtcMonth(first, second) {
+    return first.getUTCFullYear() === second.getUTCFullYear() && first.getUTCMonth() === second.getUTCMonth();
+  }
+  function fortnightActivity(mask) {
+    let days = 0;
+    let consecutivePairs = 0;
+    for (let bits = mask; bits; bits >>>= 1) {
+      days += bits & 1;
+      consecutivePairs += bits & bits >>> 1 & 1;
+    }
+    const score = Math.round(
+      100 * (5 * days + 2 * consecutivePairs) / (5 * fortnight + 2 * (fortnight - 1))
+    );
+    return { days, score };
+  }
+  var century = 1;
+  var fourDigits = 2;
+  var fiveGrand = 4;
+  var threeVisits = 8;
+  var calendarBadgeTargets = {
+    day_clicks: 100,
+    week_clicks: 1e3,
+    month_clicks: 5e3,
+    active_days: 10,
+    active_months: 3
+  };
+  var distinctHoursTarget = 3;
+  function countSetBits(mask) {
+    let count = 0;
+    for (let bits = mask; bits; bits &= bits - 1) count++;
+    return count;
+  }
+  var emptyClickAchievements = {
+    day_clicks: 0,
+    week_clicks: 0,
+    month_clicks: 0,
+    hours: 0,
+    active_days: 0,
+    active_months: 0,
+    earned: 0
+  };
+
+  // frontend/achievements.ts
+  var translatedRequirements = /* @__PURE__ */ new Map();
+  function requirement(goal, target, language, messages) {
+    const key = `${language}:${goal}:${target}`;
+    const cached = translatedRequirements.get(key);
+    if (cached !== void 0) return cached;
+    let description;
+    if (goal === "firstClick") description = messages[goal];
+    else if (goal === "dayStreak" || goal === "weekStreak") {
+      const duration = new Intl.NumberFormat(language, {
+        style: "unit",
+        unit: goal === "dayStreak" ? "day" : "week",
+        unitDisplay: "long"
+      }).format(target);
+      description = messages[goal === "dayStreak" ? "consecutiveDays" : "consecutiveWeeks"].replace(
+        "{duration}",
+        duration
+      );
+    } else {
+      description = messages[goal].replace("{count}", new Intl.NumberFormat(language).format(target));
+    }
+    translatedRequirements.set(key, description);
+    return description;
+  }
+  function badgesFor(data, progress, local, language = "en", messages = englishBadgeRequirements) {
+    const accountBadges = new Set(data.earned_badges);
+    const clicks = data.click_count?.count ?? 0;
+    const calendar = data.achievements ?? emptyClickAchievements;
+    const last = Date.parse(data.click_count?.modified_time ?? "");
+    const now = Date.now();
+    const sameDay = utcDay(last) === utcDay(now);
+    const sameWeek = utcWeek(utcDay(last)) === utcWeek(utcDay(now));
+    const sameMonth = sameUtcMonth(new Date(last), new Date(now));
+    const hours = sameDay ? countSetBits(calendar.hours) : 0;
+    function badge(id, icon, name, hint, goal, current, target, earnedOffline = current >= target, earnedOnline = accountBadges.has(id)) {
+      const earned2 = local ? earnedOffline : earnedOnline;
+      return {
+        id,
+        icon,
+        name,
+        hint,
+        description: requirement(goal, target, language, messages),
+        earned: earned2,
+        meter: { count: earned2 ? target : Math.min(target, current), total: target }
+      };
+    }
+    const badges = [
+      badge("gone-click", "medal", "Gone Click", "Early progress.", "firstClick", clicks, 1),
+      badge("sentence", "clicks", "Sentence", "Click total.", "clickMilestone", clicks, 25),
+      badge("paragraph", "clicks", "Paragraph", "Click total.", "clickMilestone", clicks, 100),
+      badge("essay", "clicks", "Essay", "Click total.", "clickMilestone", clicks, 500),
+      badge(
+        "clicks-for-days",
+        "calendar",
+        "Clicks for Days",
+        "Daily activity.",
+        "dayStreak",
+        progress.best_day_streak,
+        3
+      ),
+      badge(
+        "one-week-streak",
+        "calendar",
+        "One-Week Streak",
+        "Daily activity.",
+        "dayStreak",
+        progress.best_day_streak,
+        7
+      ),
+      badge(
+        "good-to-see-you-again",
+        "calendar",
+        "Good to See You Again",
+        "Weekly activity.",
+        "weekStreak",
+        progress.best_week_streak,
+        2
+      ),
+      badge(
+        "double-fortnight",
+        "calendar",
+        "Double Fortnight",
+        "Weekly activity.",
+        "weekStreak",
+        progress.best_week_streak,
+        4
+      ),
+      badge(
+        "busy-day",
+        "pace",
+        "Busy Day",
+        "Click volume.",
+        "dayClickGoal",
+        sameDay ? calendar.day_clicks : 0,
+        calendarBadgeTargets.day_clicks,
+        Boolean(calendar.earned & century)
+      ),
+      badge(
+        "brisk-pace",
+        "pace",
+        "Brisk Pace",
+        "Click volume.",
+        "weekClickGoal",
+        sameWeek ? calendar.week_clicks : 0,
+        calendarBadgeTargets.week_clicks,
+        Boolean(calendar.earned & fourDigits)
+      ),
+      badge(
+        "high-score",
+        "pace",
+        "High Score",
+        "Click volume.",
+        "monthClickGoal",
+        sameMonth ? calendar.month_clicks : 0,
+        calendarBadgeTargets.month_clicks,
+        Boolean(calendar.earned & fiveGrand)
+      ),
+      badge(
+        "three-visits",
+        "pace",
+        "Three Visits",
+        "Play timing.",
+        "distinctHoursGoal",
+        hours,
+        distinctHoursTarget,
+        Boolean(calendar.earned & threeVisits)
+      ),
+      badge(
+        "returning-clicker",
+        "calendar",
+        "Returning Clicker",
+        "Play history.",
+        "distinctDaysGoal",
+        calendar.active_days,
+        calendarBadgeTargets.active_days
+      ),
+      badge(
+        "welcome-back",
+        "calendar",
+        "Welcome Back",
+        "Long-term activity.",
+        "distinctMonthsGoal",
+        calendar.active_months,
+        calendarBadgeTargets.active_months
+      ),
+      badge(
+        "chicken-dinner",
+        "calendar",
+        "Chicken Dinner",
+        "Fortnight activity.",
+        "chickenDinnerGoal",
+        fortnightActivity(progress.recent_days).score,
+        100,
+        progress.best_day_streak >= fortnight
+      )
+    ];
+    for (const [bit, id, name, hint, goal] of [
+      [
+        buttonAchievementBits.reconnect,
+        "live-wire",
+        "Reconnected",
+        "Plug behavior.",
+        "reconnectPlugGoal"
+      ],
+      [
+        buttonAchievementBits.slackClick,
+        "hanging-loose",
+        "Slacking Off",
+        "Cord behavior.",
+        "slackCordGoal"
+      ],
+      [
+        buttonAchievementBits.reset,
+        "circuit-breaker",
+        "Circuit Breaker",
+        "Outlet controls.",
+        "resetOutletGoal"
+      ],
+      [buttonAchievementBits.rebound, "rebound", "Rebound", "Button movement.", "reboundGoal"],
+      [
+        buttonAchievementBits.holdThatThought,
+        "hold-that-thought",
+        "Hold that Thought",
+        "Button appearance.",
+        "holdThatThoughtGoal"
+      ],
+      [buttonAchievementBits.offGrid, "off-grid", "Off-Grid", "Power state.", "offGridGoal"]
+    ]) {
+      const earned2 = Boolean((data.button_achievements ?? 0) & bit);
+      badges.push(badge(id, "hardware", name, hint, goal, Number(earned2), 1, earned2, earned2));
+    }
+    const sockets = countSetBits(
+      (data.button_achievements ?? 0) & (buttonAchievementBits.topSocket | buttonAchievementBits.bottomSocket)
+    );
+    badges.push(
+      badge(
+        "parallel-outlet",
+        "hardware",
+        "Parallel Outlet",
+        "Outlet setup.",
+        "parallelOutletGoal",
+        sockets,
+        2,
+        sockets === 2,
+        sockets === 2
+      ),
+      badge(
+        "sound-check",
+        "hardware",
+        "Sound Check",
+        "Sound profiles.",
+        "soundCheckGoal",
+        countSetBits(data.sound_profiles ?? 0),
+        5
+      )
+    );
+    const earned = badges.filter((entry) => entry.earned).length;
+    badges.push(
+      badge(
+        "recursion",
+        "medal",
+        "Recursion",
+        "Achievement progress.",
+        "otherAchievementsGoal",
+        earned,
+        10,
+        earned >= 10,
+        earned >= 10 || accountBadges.has("recursion")
+      )
+    );
+    return badges;
+  }
+
   // frontend/admin.ts
   var number = (value) => new Intl.NumberFormat().format(value ?? 0);
   var date = (value) => value ? parseStoredTimestamp(value).toLocaleString() : "\u2014";
@@ -440,7 +762,7 @@
     if (!data) return;
     const body = required("#players-rows");
     body.replaceChildren();
-    if (!data.items.length) emptyRow(body, 5, "No players match this search.");
+    if (!data.items.length) emptyRow(body, 6, "No players match this search.");
     for (const player of data.items) {
       const row = node("tr");
       const identity = cell(row, "");
@@ -453,6 +775,7 @@
         `${number(player.day_streak)} / ${number(player.month_streak)} / ${number(player.year_streak)}`
       );
       cell(row, date(player.last_clicked_at));
+      cell(row, date(player.last_sign_in_at));
       cell(row, date(player.created_at));
       body.append(row);
     }
@@ -615,6 +938,31 @@
       await detailEntities(generation);
     });
   }
+  function achievementItem(badge) {
+    const item = node("li", "detail-achievement");
+    item.append(node("strong", "", badge.name), node("span", "muted", badge.description));
+    if (!badge.earned) {
+      const meter = node("progress");
+      meter.max = badge.meter.total;
+      meter.value = badge.meter.count;
+      meter.setAttribute("aria-label", badge.name);
+      item.append(meter, node("small", "muted", `${number(meter.value)} / ${number(meter.max)}`));
+    }
+    return item;
+  }
+  function renderPlayerAchievements({ counters }) {
+    const badges = badgesFor(counters, counters.progress, false);
+    const earned = badges.filter((badge) => badge.earned);
+    const locked = badges.filter((badge) => !badge.earned);
+    required("#detail-achievement-count").textContent = `${earned.length} of ${badges.length} earned`;
+    required("#detail-earned").replaceChildren(...earned.map(achievementItem));
+    required("#detail-no-achievements").hidden = earned.length > 0;
+    const remaining = required("#detail-remaining");
+    remaining.open = false;
+    remaining.hidden = locked.length === 0;
+    required("#detail-locked-count").textContent = `Locked achievements (${locked.length})`;
+    required("#detail-locked").replaceChildren(...locked.map(achievementItem));
+  }
   async function openPlayer(id) {
     selectedPlayer = id;
     detailActivityPage = detailEntityPage = 1;
@@ -642,14 +990,45 @@
           `${player.day_streak} / ${player.month_streak} / ${player.year_streak}`
         ],
         ["Last click", date(player.last_clicked_at)],
-        ["Last recorded sign-in", date(player.last_sign_in_at)]
+        ["Last recorded sign-in", date(player.last_sign_in_at)],
+        ["Active sessions", number(player.active_sessions)],
+        ["Week streak at last click", number(player.counters.progress.week_streak)],
+        [
+          "Best day / week streaks",
+          `${number(player.counters.progress.best_day_streak)} / ${number(player.counters.progress.best_week_streak)}`
+        ]
       ]) {
         const entry = node("div");
         entry.append(node("dt", "", label), node("dd", "", String(value)));
         profile.append(entry);
       }
-      await Promise.all([detailActivity(generation), detailEntities(generation)]);
-      if (generation === detailGeneration) required("#detail-content").hidden = false;
+      renderPlayerAchievements(player);
+      for (const [selector, columns] of [
+        ["#detail-activity", 3],
+        ["#detail-entities", 4]
+      ]) {
+        const body = required(selector);
+        body.replaceChildren();
+        emptyRow(body, columns, "Loading\u2026");
+      }
+      required("#detail-activity-pager").replaceChildren();
+      required("#detail-entities-pager").replaceChildren();
+      required("#detail-content").hidden = false;
+      await Promise.all(
+        [
+          [detailActivity, "#detail-activity", 3, "Activity"],
+          [detailEntities, "#detail-entities", 4, "Rails archive"]
+        ].map(async ([load, selector, columns, label]) => {
+          try {
+            await load(generation);
+          } catch (caught) {
+            if (generation !== detailGeneration) return;
+            const body = required(selector);
+            body.replaceChildren();
+            emptyRow(body, columns, `${label} could not load. ${requestError(caught).message}`);
+          }
+        })
+      );
     } catch (caught) {
       const error = requestError(caught);
       if (generation === detailGeneration) notice("#detail-error", error.message, true);

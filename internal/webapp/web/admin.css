@@ -487,6 +487,48 @@ td .secondary {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+#detail-achievement-count {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+  margin-inline-start: 8px;
+}
+.detail-achievement-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.detail-achievement-list:empty {
+  margin: 0;
+}
+.detail-achievement {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-soft);
+  font-size: 13px;
+}
+.detail-achievement .muted {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.detail-achievement progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--gold);
+}
+#detail-remaining summary {
+  color: var(--gold);
+  cursor: pointer;
+  width: fit-content;
+  padding: 8px 0;
+  font-size: 13px;
+}
 .visually-hidden {
   position: absolute;
   width: 1px;

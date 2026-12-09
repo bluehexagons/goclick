@@ -1,14 +1,13 @@
+import { englishBadgeRequirements } from "./achievement-messages.js";
 import { englishOptions, optionsTranslations } from "./option-messages.js";
 
 // Main game messages. Add the same keys to every locale; see docs/localization.md.
 export const english = {
   ...englishOptions,
+  ...englishBadgeRequirements,
   enterImmersion: "Enter immersion mode",
   leaveImmersion: "Exit immersion",
-  soundCheckGoal: "Save a click with each of {count} different sound profiles.",
   fortnightActivity: "Fortnight activity",
-  chickenDinnerGoal:
-    "Score {count} in Fortnight activity by saving a click on each of 14 consecutive UTC days.",
   outOf: "{count} / {total}",
   daysActive: "Active days: {count}",
   activityNote:
@@ -20,17 +19,6 @@ export const english = {
   achievements: "Achievements",
   offlineAchievements: "Offline achievements",
   weekRule: "One saved click counts for the week, Monday through Sunday (UTC).",
-  firstClick: "Save your first click.",
-  clickMilestone: "{count} clicks in total.",
-  consecutiveDays: "{duration} in a row (UTC). Click at least once each day.",
-  consecutiveWeeks: "{duration} in a row (UTC). Click at least once each week.",
-  dayClickGoal: "{count} clicks in one UTC day.",
-  weekClickGoal: "{count} clicks in one UTC week (Monday–Sunday).",
-  monthClickGoal: "{count} clicks in one UTC calendar month.",
-  distinctHoursGoal: "Click in {count} different UTC hours on the same day.",
-  distinctDaysGoal: "Click on {count} different UTC days. Gaps are allowed.",
-  distinctMonthsGoal: "Click in {count} different UTC calendar months. Gaps are allowed.",
-  otherAchievementsGoal: "Earn {count} other achievements.",
   earned: "Earned",
   locked: "Locked",
   allAchievements: "All",
@@ -67,17 +55,6 @@ export const english = {
   refresh: "Refresh counter",
   share: "Share",
   shareHint: "Preview stats for sharing",
-  reconnectPlugGoal:
-    "Pull the button away in different directions until the plug comes free, then guide it back into a socket.",
-  slackCordGoal: "With the plug disconnected, tap it to slacken the cord, then save a click.",
-  resetOutletGoal:
-    "Use TEST on the outlet, then use RESET. Keyboard players can Tab from Click to the outlet.",
-  reboundGoal:
-    "Pull the button at least a quarter of its width (and at least 48 px), then release to save a click with the plug still seated. The button must spring back.",
-  holdThatThoughtGoal:
-    "When the button shows a surprise translation, hold it for two seconds, then release to save a click.",
-  offGridGoal: "Save a click while the plug is disconnected.",
-  parallelOutletGoal: "Reconnect the plug to each of the outlet’s two sockets.",
   thoughtAvailable: "Surprise translation. Hold the button for two seconds.",
   thoughtReady: "Release the button now.",
   buttonAchievementError: "Couldn’t save the button achievement. Try the interaction again.",

@@ -137,6 +137,10 @@ export interface AdminPlayer extends User {
   last_clicked_at: string | null;
   last_sign_in_at: string | null;
 }
+export interface AdminPlayerDetail extends AdminPlayer {
+  counters: Counters & { progress: ClickProgress };
+  active_sessions: number;
+}
 export interface Activity {
   id: string;
   user_id: string;

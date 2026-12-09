@@ -6,6 +6,7 @@ import {
   formatNumber,
   languageDirection,
   message as t,
+  messagesFor,
   onLanguageChange,
 } from "./i18n.js";
 import type { ClickProgress, Counters } from "./types.js";
@@ -183,7 +184,8 @@ export function renderAchievements(
   local: boolean,
   announce: boolean,
 ) {
-  const next = badgesFor(data, progress, local);
+  const language = currentLanguage();
+  const next = badgesFor(data, progress, local, language, messagesFor(language));
   const key = `${currentLanguage()}:${next
     .map(({ earned, meter }) => `${Number(earned)}-${meter.count}`)
     .join(",")}`;

@@ -51,7 +51,7 @@ test("Chinese language matching respects the script and defaults bare Chinese to
 
 test("all exact badge requirements use the selected language and keep the same badge names", () => {
   const runtime = frontend({});
-  const { setLanguage, languages } = runtime.load("i18n");
+  const { setLanguage, languages, messagesFor } = runtime.load("i18n");
   const { badgesFor } = runtime.load("achievements");
   const progress = { week_streak: 0, best_day_streak: 0, best_week_streak: 0, recent_days: 0 };
   const englishBadges = badgesFor({}, progress, true);
@@ -65,7 +65,7 @@ test("all exact badge requirements use the selected language and keep the same b
   );
   for (const { code } of languages.slice(1)) {
     setLanguage(code);
-    const badges = badgesFor({}, progress, true);
+    const badges = badgesFor({}, progress, true, code, messagesFor());
     assert.deepEqual(
       badges.map((badge) => badge.name),
       englishBadges.map((badge) => badge.name),

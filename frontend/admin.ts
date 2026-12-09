@@ -4,10 +4,13 @@ import { request as sendRequest, requestError, jsonOptions } from "./http.js";
 import type { RequestOptions } from "./http.js";
 import { required as $ } from "./dom.js";
 import { parseStoredTimestamp } from "./timestamp.js";
+import { badgesFor } from "./achievements.js";
+import type { Badge } from "./achievements.js";
 import type {
   User,
   Page,
   AdminPlayer,
+  AdminPlayerDetail,
   Activity,
   Audit,
   ArchivedEntity,
@@ -238,7 +241,7 @@ async function loadPlayers() {
   if (!data) return;
   const body = $("#players-rows");
   body.replaceChildren();
-  if (!data.items.length) emptyRow(body, 5, "No players match this search.");
+  if (!data.items.length) emptyRow(body, 6, "No players match this search.");
   for (const player of data.items) {
     const row = node("tr");
     const identity = cell(row, "");
@@ -251,6 +254,7 @@ async function loadPlayers() {
       `${number(player.day_streak)} / ${number(player.month_streak)} / ${number(player.year_streak)}`,
     );
     cell(row, date(player.last_clicked_at));
+    cell(row, date(player.last_sign_in_at));
     cell(row, date(player.created_at));
     body.append(row);
   }
@@ -426,6 +430,31 @@ async function detailEntities(generation: number) {
     await detailEntities(generation);
   });
 }
+function achievementItem(badge: Badge) {
+  const item = node("li", "detail-achievement");
+  item.append(node("strong", "", badge.name), node("span", "muted", badge.description));
+  if (!badge.earned) {
+    const meter = node("progress");
+    meter.max = badge.meter.total;
+    meter.value = badge.meter.count;
+    meter.setAttribute("aria-label", badge.name);
+    item.append(meter, node("small", "muted", `${number(meter.value)} / ${number(meter.max)}`));
+  }
+  return item;
+}
+function renderPlayerAchievements({ counters }: AdminPlayerDetail) {
+  const badges = badgesFor(counters, counters.progress, false);
+  const earned = badges.filter((badge) => badge.earned);
+  const locked = badges.filter((badge) => !badge.earned);
+  $("#detail-achievement-count").textContent = `${earned.length} of ${badges.length} earned`;
+  $("#detail-earned").replaceChildren(...earned.map(achievementItem));
+  $("#detail-no-achievements").hidden = earned.length > 0;
+  const remaining = $<HTMLDetailsElement>("#detail-remaining");
+  remaining.open = false;
+  remaining.hidden = locked.length === 0;
+  $("#detail-locked-count").textContent = `Locked achievements (${locked.length})`;
+  $("#detail-locked").replaceChildren(...locked.map(achievementItem));
+}
 async function openPlayer(id: string) {
   selectedPlayer = id;
   detailActivityPage = detailEntityPage = 1;
@@ -436,7 +465,7 @@ async function openPlayer(id: string) {
   if (!$<HTMLDialogElement>("#player-dialog").open)
     $<HTMLDialogElement>("#player-dialog").showModal();
   try {
-    const player = await request<AdminPlayer>(`/api/admin/players/${id}`);
+    const player = await request<AdminPlayerDetail>(`/api/admin/players/${id}`);
     if (generation !== detailGeneration) return;
     $("#detail-title").textContent = player.username;
     const profile = $("#detail-profile");
@@ -454,13 +483,46 @@ async function openPlayer(id: string) {
       ],
       ["Last click", date(player.last_clicked_at)],
       ["Last recorded sign-in", date(player.last_sign_in_at)],
+      ["Active sessions", number(player.active_sessions)],
+      ["Week streak at last click", number(player.counters.progress.week_streak)],
+      [
+        "Best day / week streaks",
+        `${number(player.counters.progress.best_day_streak)} / ${number(player.counters.progress.best_week_streak)}`,
+      ],
     ] as const) {
       const entry = node("div");
       entry.append(node("dt", "", label), node("dd", "", String(value)));
       profile.append(entry);
     }
-    await Promise.all([detailActivity(generation), detailEntities(generation)]);
-    if (generation === detailGeneration) $("#detail-content").hidden = false;
+    renderPlayerAchievements(player);
+    for (const [selector, columns] of [
+      ["#detail-activity", 3],
+      ["#detail-entities", 4],
+    ] as const) {
+      const body = $(selector);
+      body.replaceChildren();
+      emptyRow(body, columns, "Loading…");
+    }
+    $("#detail-activity-pager").replaceChildren();
+    $("#detail-entities-pager").replaceChildren();
+    $("#detail-content").hidden = false;
+    await Promise.all(
+      (
+        [
+          [detailActivity, "#detail-activity", 3, "Activity"],
+          [detailEntities, "#detail-entities", 4, "Rails archive"],
+        ] as const
+      ).map(async ([load, selector, columns, label]) => {
+        try {
+          await load(generation);
+        } catch (caught) {
+          if (generation !== detailGeneration) return;
+          const body = $(selector);
+          body.replaceChildren();
+          emptyRow(body, columns, `${label} could not load. ${requestError(caught).message}`);
+        }
+      }),
+    );
   } catch (caught) {
     const error = requestError(caught);
     if (generation === detailGeneration) notice("#detail-error", error.message, true);

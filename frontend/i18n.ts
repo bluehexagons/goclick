@@ -49,12 +49,15 @@ export function currentLanguage(): Language {
 export function languageDirection(code = language): "ltr" | "rtl" {
   return languages.find((item) => item.code === code)?.dir ?? "ltr";
 }
+export function messagesFor(code = language): Messages {
+  return code === "en" ? english : translations[code];
+}
 export function message(
   key: MessageKey,
   parameters: Record<string, string | number> = {},
   code = language,
 ): string {
-  const messages: Messages = code === "en" ? english : translations[code];
+  const messages = messagesFor(code);
   // Interpolate once: user data that looks like another placeholder stays literal.
   return messages[key].replace(/\{(\w+)\}/g, (token, name: string) =>
     Object.hasOwn(parameters, name) ? String(parameters[name]) : token,
