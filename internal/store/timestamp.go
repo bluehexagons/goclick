@@ -26,9 +26,6 @@ func init() {
 	registerTimestampFunction("goclick_utc_hour", func(t time.Time) driver.Value {
 		return t.Truncate(time.Hour).Unix() / 3600
 	})
-	registerTimestampFunction("goclick_utc_date", func(t time.Time) driver.Value {
-		return dateKey(t)
-	})
 	registerTimestampFunction("goclick_date_ceiling", func(t time.Time) driver.Value {
 		return timestampDateCeiling(t)
 	})

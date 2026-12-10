@@ -213,8 +213,7 @@ func TestTimestampHistoryQueriesUseTimeIndex(t *testing.T) {
 		args        []any
 		indexes     []string
 	}{
-		{"recent clicks", `SELECT COUNT(*) FROM player_activity WHERE action='click' AND occurred_at >= ? AND goclick_time_key(occurred_at) >= goclick_time_key(?)`, []any{"2026-10-21", "2026-10-23T00:30:00Z"}, []string{"SEARCH player_activity USING INDEX player_activity_time (occurred_at>?)"}},
-		{"daily clicks", `SELECT goclick_utc_date(occurred_at), COUNT(*) FROM player_activity WHERE action='click' AND occurred_at >= ? AND goclick_time_key(occurred_at) >= goclick_time_key(?) GROUP BY goclick_utc_date(occurred_at) ORDER BY 1`, []any{"2026-10-16", "2026-10-18T00:00:00Z"}, []string{"SEARCH player_activity USING INDEX player_activity_time (occurred_at>?)"}},
+		{"overview clicks", overviewClickTimes, []any{"2026-10-16"}, []string{"SEARCH player_activity USING INDEX player_activity_time (occurred_at>?)"}},
 		{"oldest activity", `SELECT occurred_at FROM player_activity WHERE occurred_at < (SELECT goclick_date_ceiling(MIN(occurred_at)) FROM player_activity) ORDER BY goclick_time_key(occurred_at) LIMIT 1`, nil, []string{"SEARCH player_activity USING COVERING INDEX player_activity_time (occurred_at<?)", "SEARCH player_activity USING COVERING INDEX player_activity_time"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

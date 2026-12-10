@@ -135,44 +135,55 @@ type Overview struct {
 	Daily          []DailyClicks `json:"daily_clicks"`
 }
 
+const overviewClickTimes = `SELECT occurred_at FROM player_activity
+	WHERE action='click' AND occurred_at >= ?`
+
 func (s *Store) AdminOverview(ctx context.Context, now time.Time) (Overview, error) {
 	now = now.UTC()
 	since := now.Add(-24 * time.Hour)
 	var out Overview
-	err := s.db.QueryRowContext(ctx, `SELECT
-		(SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM users WHERE admin = 1),
-		(SELECT COALESCE(SUM(click_count),0) FROM counters),
-		(SELECT COUNT(*) FROM counters WHERE goclick_time_key(last_clicked_at) >= goclick_time_key(?)),
-		(SELECT COUNT(*) FROM sessions WHERE expires_at > ?),
-		(SELECT COUNT(*) FROM player_activity WHERE action='click' AND occurred_at >= ? AND goclick_time_key(occurred_at) >= goclick_time_key(?))`, formatTime(since), now.Unix(), timestampDateFloor(since), formatTime(since)).Scan(&out.Players, &out.Admins, &out.Clicks, &out.ActivePlayers, &out.ActiveSessions, &out.Clicks24h)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return out, err
 	}
-	startOfToday := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	startOfWeek := startOfToday.AddDate(0, 0, -6)
-	rows, err := s.db.QueryContext(ctx, `SELECT goclick_utc_date(occurred_at), COUNT(*) FROM player_activity WHERE action='click' AND occurred_at >= ? AND goclick_time_key(occurred_at) >= goclick_time_key(?) GROUP BY goclick_utc_date(occurred_at) ORDER BY 1`, timestampDateFloor(startOfWeek), formatTime(startOfWeek))
+	defer tx.Rollback()
+	err = tx.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM users WHERE admin = 1),
+		(SELECT COALESCE(SUM(click_count),0) FROM counters),
+		(SELECT COUNT(*) FROM counters WHERE goclick_time_key(last_clicked_at) >= goclick_time_key(?)),
+		(SELECT COUNT(*) FROM sessions WHERE expires_at > ?)`, formatTime(since), now.Unix()).Scan(&out.Players, &out.Admins, &out.Clicks, &out.ActivePlayers, &out.ActiveSessions)
+	if err != nil {
+		return out, err
+	}
+	startOfWeek := now.AddDate(0, 0, -6)
+	firstDay := utcDay(startOfWeek)
+	out.Daily = make([]DailyClicks, 7)
+	for i := range out.Daily {
+		out.Daily[i].Date = dateKey(startOfWeek.AddDate(0, 0, i))
+	}
+	// Both windows share the same indexed scan and exact timestamp parse.
+	rows, err := tx.QueryContext(ctx, overviewClickTimes, timestampDateFloor(startOfWeek))
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
-	counts := make(map[string]int64)
 	for rows.Next() {
-		var day string
-		var n int64
-		if err := rows.Scan(&day, &n); err != nil {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
 			return out, err
 		}
-		counts[day] = n
+		clicked, err := parseTime(raw)
+		if err != nil {
+			return out, err
+		}
+		if !clicked.Before(since) {
+			out.Clicks24h++
+		}
+		if i := utcDay(clicked) - firstDay; i >= 0 && i < int64(len(out.Daily)) {
+			out.Daily[i].Clicks++
+		}
 	}
-	if err := rows.Err(); err != nil {
-		return out, err
-	}
-	out.Daily = make([]DailyClicks, 0, 7)
-	for i := 6; i >= 0; i-- {
-		day := dateKey(now.UTC().AddDate(0, 0, -i))
-		out.Daily = append(out.Daily, DailyClicks{day, counts[day]})
-	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func (s *Store) ListPlayers(ctx context.Context, search, sort string, limit, offset int) ([]AdminPlayer, int64, error) {

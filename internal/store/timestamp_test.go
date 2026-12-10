@@ -214,7 +214,7 @@ func TestSQLTimestampKeyPrecisionAndRange(t *testing.T) {
 			}
 		})
 	}
-	for _, fn := range []string{"goclick_time_key", "goclick_utc_date", "goclick_date_ceiling"} {
+	for _, fn := range []string{"goclick_time_key", "goclick_utc_day", "goclick_date_ceiling"} {
 		var value any
 		if err := db.db.QueryRow(`SELECT ` + fn + `(NULL)`).Scan(&value); err != nil || value != nil {
 			t.Fatalf("%s(NULL)=%v, %v", fn, value, err)

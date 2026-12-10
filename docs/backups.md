@@ -148,4 +148,5 @@ the admin panel's **Backups & recovery → Storage** view reports allocation,
 history counts, and local recovery snapshot file sizes without modifying data.
 Exports can exceed the panel's 128 MiB upload limit; use the stopped-service
 restore procedure for those snapshots. Any future activity retention policy
-must account for the admin charts and history that query those rows.
+must account for admin charts and history, and for streaks and achievement
+progress reconstructed from older click records.
