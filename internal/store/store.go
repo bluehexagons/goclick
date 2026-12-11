@@ -711,15 +711,18 @@ func (s *Store) IncrementWithClickFeedback(ctx context.Context, userID int64, no
 	}
 	before := counters
 	previous := counters.LastClickedAt
+	// Concurrent requests can reach the transaction in a different order
+	// from their receipt timestamps. Never move a saved period backward.
+	if previous != nil && now.Before(*previous) {
+		now = *previous
+	}
+	day := utcDay(now)
+	var previousDay int64
 	if previous != nil {
-		// Concurrent requests can reach the transaction in a different order
-		// from their receipt timestamps. Never move a saved period backward.
-		if now.Before(*previous) {
-			now = *previous
-		}
-		counters.DayStreak = updateStreak(counters.DayStreak, dateKey(*previous), dateKey(now), dateKey(now.AddDate(0, 0, -1)))
-		counters.MonthStreak = updateStreak(counters.MonthStreak, monthKey(*previous), monthKey(now), previousMonthKey(now))
-		counters.YearStreak = updateStreak(counters.YearStreak, yearKey(*previous), yearKey(now), yearKey(now.AddDate(-1, 0, 0)))
+		previousDay = utcDay(*previous)
+		counters.DayStreak = updateStreak(counters.DayStreak, day-previousDay)
+		counters.MonthStreak = updateStreak(counters.MonthStreak, utcMonth(now)-utcMonth(*previous))
+		counters.YearStreak = updateStreak(counters.YearStreak, int64(now.Year()-previous.Year()))
 	} else {
 		// Imported or manually repaired rows without a click timestamp have no
 		// period to compare against. Start a fresh streak on the next click.
@@ -727,13 +730,13 @@ func (s *Store) IncrementWithClickFeedback(ctx context.Context, userID int64, no
 		counters.MonthStreak = 1
 		counters.YearStreak = 1
 	}
-	newDay := previous == nil || utcDay(*previous) != utcDay(now)
+	newDay := previous == nil || previousDay != day
 	if previous == nil {
 		counters.Progress.RecentDays = 1
 		counters.Progress.WeekStreak = 1
 		counters.Progress.BestWeekStreak = 1
 	} else if newDay {
-		counters.Progress.recordDays(utcDay(*previous), utcDay(now), utcDay(now))
+		counters.Progress.recordDays(previousDay, day, day)
 	}
 	counters.Progress.BestDayStreak = max(counters.Progress.BestDayStreak, counters.DayStreak)
 	previousAchievements := counters.Achievements
@@ -742,6 +745,7 @@ func (s *Store) IncrementWithClickFeedback(ctx context.Context, userID int64, no
 	counters.Exists = true
 	counters.LastClickedAt = &now
 
+	timestamp := formatTime(now)
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO counters (user_id, click_count, day_streak, month_streak, year_streak, last_clicked_at)
 		VALUES (?, ?, ?, ?, ?, ?)
@@ -751,7 +755,7 @@ func (s *Store) IncrementWithClickFeedback(ctx context.Context, userID int64, no
 			month_streak = excluded.month_streak,
 			year_streak = excluded.year_streak,
 			last_clicked_at = excluded.last_clicked_at`,
-		userID, counters.Clicks, counters.DayStreak, counters.MonthStreak, counters.YearStreak, formatTime(now))
+		userID, counters.Clicks, counters.DayStreak, counters.MonthStreak, counters.YearStreak, timestamp)
 	if err != nil {
 		return Counters{}, fmt.Errorf("save click: %w", err)
 	}
@@ -780,7 +784,7 @@ func (s *Store) IncrementWithClickFeedback(ctx context.Context, userID int64, no
 			return Counters{}, fmt.Errorf("save click sound profiles: %w", err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO player_activity(user_id,action,occurred_at,click_count) VALUES (?, 'click', ?, ?)`, userID, formatTime(now), counters.Clicks); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO player_activity(user_id,action,occurred_at,click_count) VALUES (?, 'click', ?, ?)`, userID, timestamp, counters.Clicks); err != nil {
 		return Counters{}, fmt.Errorf("record click activity: %w", err)
 	}
 	if err := recordAchievementUnlocks(ctx, tx, userID, before, counters, now); err != nil {
@@ -792,26 +796,18 @@ func (s *Store) IncrementWithClickFeedback(ctx context.Context, userID int64, no
 	return counters, nil
 }
 
-func updateStreak(count int64, previous, current, immediatelyPrevious string) int64 {
-	switch previous {
-	case immediatelyPrevious:
+func updateStreak(count, elapsed int64) int64 {
+	switch elapsed {
+	case 1:
 		return count + 1
-	case current:
+	case 0:
 		return count
 	default:
 		return 1
 	}
 }
 
-func dateKey(t time.Time) string  { return t.UTC().Format("2006-01-02") }
-func monthKey(t time.Time) string { return t.UTC().Format("2006-01") }
-func yearKey(t time.Time) string  { return t.UTC().Format("2006") }
-
-func previousMonthKey(t time.Time) string {
-	t = t.UTC()
-	currentMonth := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
-	return monthKey(currentMonth.AddDate(0, -1, 0))
-}
+func dateKey(t time.Time) string { return t.UTC().Format("2006-01-02") }
 
 func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 

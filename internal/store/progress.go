@@ -28,6 +28,11 @@ func utcDay(t time.Time) int64 {
 	return t.UTC().Truncate(24*time.Hour).Unix() / 86400
 }
 
+func utcMonth(t time.Time) int64 {
+	year, month, _ := t.UTC().Date()
+	return int64(year)*12 + int64(month)
+}
+
 func utcWeek(day int64) int64 {
 	// 1970-01-01 was Thursday. Floor division also handles pre-epoch dates.
 	week, remainder := (day+3)/7, (day+3)%7

@@ -115,10 +115,11 @@ type AdminPlayerDetail struct {
 	ActiveSessions int64
 }
 
+const adminPlayerSource = ` FROM users u LEFT JOIN counters c ON c.user_id=u.id`
 const adminPlayersQuery = `SELECT u.id,u.username,u.email,u.admin,u.created_at,u.updated_at,
 	COALESCE(c.click_count,0),COALESCE(c.day_streak,0),COALESCE(c.month_streak,0),COALESCE(c.year_streak,0),c.last_clicked_at,
 	(SELECT occurred_at FROM player_activity WHERE user_id=u.id AND action='sign_in' ORDER BY goclick_time_key(occurred_at) DESC LIMIT 1)
-	FROM users u LEFT JOIN counters c ON c.user_id=u.id`
+` + adminPlayerSource
 
 type DailyClicks struct {
 	Date   string `json:"date"`
@@ -187,20 +188,34 @@ func (s *Store) AdminOverview(ctx context.Context, now time.Time) (Overview, err
 }
 
 func (s *Store) ListPlayers(ctx context.Context, search, sort string, limit, offset int) ([]AdminPlayer, int64, error) {
-	orders := map[string]string{"recent": "goclick_time_key(c.last_clicked_at) DESC, u.id DESC", "clicks": "COALESCE(c.click_count,0) DESC, u.id DESC", "username": "u.username, u.id"}
-	order, ok := orders[sort]
-	if !ok || limit < 1 || limit > 100 || offset < 0 {
+	if limit < 1 || limit > 100 || offset < 0 {
 		return nil, 0, errors.New("invalid player query")
 	}
+	var sortKey, direction string
+	switch sort {
+	case "recent":
+		sortKey, direction = "goclick_time_key(c.last_clicked_at)", " DESC"
+	case "clicks":
+		sortKey, direction = "COALESCE(c.click_count,0)", " DESC"
+	case "username":
+		sortKey = "u.username"
+	default:
+		return nil, 0, errors.New("invalid player query")
+	}
+	order := " ORDER BY sort_key" + direction + ", u.id" + direction
 	search = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
 	pattern := "%" + search + "%"
 	var total int64
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE username LIKE ? ESCAPE '\' OR email LIKE ? ESCAPE '\'`, pattern, pattern).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.QueryContext(ctx, adminPlayersQuery+`
-		WHERE u.username LIKE ? ESCAPE '\' OR u.email LIKE ? ESCAPE '\'
-		ORDER BY `+order+` LIMIT ? OFFSET ?`, pattern, pattern, limit, offset)
+	// Resolve sign-ins only for the accounts on this page. When sorting by
+	// recent activity, reuse the chronological key computed to select the page.
+	rows, err := s.db.QueryContext(ctx, `WITH page AS MATERIALIZED (
+		SELECT u.id, `+sortKey+` AS sort_key`+adminPlayerSource+`
+		WHERE u.username LIKE ? ESCAPE '\' OR u.email LIKE ? ESCAPE '\'`+order+` LIMIT ? OFFSET ?
+	)
+	`+adminPlayersQuery+` JOIN page ON page.id=u.id`+order, pattern, pattern, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}

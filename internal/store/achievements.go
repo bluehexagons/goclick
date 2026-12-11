@@ -130,7 +130,7 @@ func (a *ClickAchievements) record(previous *time.Time, now time.Time, count int
 	if previous == nil || utcWeek(utcDay(*previous)) != utcWeek(day) {
 		a.WeekClicks = 0
 	}
-	if previous == nil || monthKey(*previous) != monthKey(now) {
+	if previous == nil || utcMonth(*previous) != utcMonth(now) {
 		a.MonthClicks = 0
 		a.ActiveMonths = min(3, a.ActiveMonths+1)
 	}
@@ -174,7 +174,7 @@ func (c *Counters) loadHistoricalAchievements(ctx context.Context, tx *sql.Tx, u
 		if utcDay(when) < dayFloor && (previous == nil || utcDay(*previous) != utcDay(when)) {
 			earlierDays++
 		}
-		if when.Before(monthFloor) && (previous == nil || monthKey(*previous) != monthKey(when)) {
+		if when.Before(monthFloor) && (previous == nil || utcMonth(*previous) != utcMonth(when)) {
 			earlierMonths++
 		}
 		recorded.record(previous, when, count)

@@ -136,11 +136,14 @@ func (s *Store) Activity(ctx context.Context, filter ActivityFilter, limit, offs
 	case ActivitySummary:
 		today := filter.Now.UTC().Truncate(24 * time.Hour)
 		start := today.AddDate(0, 0, -6)
-		conditions = append(conditions, "occurred_at>=? AND occurred_at<? AND goclick_utc_day(occurred_at) BETWEEN ? AND ?")
+		conditions = append(conditions, "occurred_at>=? AND occurred_at<?")
 		args = append(args, timestampDateFloor(start), timestampDateCeiling(today), utcDay(start), utcDay(today))
 		selection = "MAX(id) AS id, CASE WHEN action='click' THEN COUNT(*) ELSE 0 END AS clicks"
+		// The text range narrows the scan. Each group falls on a single UTC day,
+		// so the exact range check only needs one timestamp from the group.
 		grouping = ` GROUP BY user_id, action,
-			CASE WHEN action='click' THEN goclick_utc_day(occurred_at) ELSE id END`
+			CASE WHEN action='click' THEN goclick_utc_day(occurred_at) ELSE id END
+			HAVING goclick_utc_day(occurred_at) BETWEEN ? AND ?`
 		materialized = "MATERIALIZED"
 	default:
 		return nil, 0, errors.New("invalid activity view")
