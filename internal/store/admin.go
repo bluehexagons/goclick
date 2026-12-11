@@ -116,9 +116,17 @@ type AdminPlayerDetail struct {
 }
 
 const adminPlayerSource = ` FROM users u LEFT JOIN counters c ON c.user_id=u.id`
+
+// The latest instant is at least as recent as the raw maximum's instant.
+// Bound the exact sort with the same partial index used to find that anchor.
+const latestSignIn = `SELECT occurred_at FROM player_activity WHERE user_id=u.id AND action='sign_in'
+	AND occurred_at >= (SELECT goclick_date_floor(MAX(occurred_at)) FROM player_activity
+		WHERE user_id=u.id AND action='sign_in')
+	ORDER BY goclick_time_key(occurred_at) DESC LIMIT 1`
+
 const adminPlayersQuery = `SELECT u.id,u.username,u.email,u.admin,u.created_at,u.updated_at,
 	COALESCE(c.click_count,0),COALESCE(c.day_streak,0),COALESCE(c.month_streak,0),COALESCE(c.year_streak,0),c.last_clicked_at,
-	(SELECT occurred_at FROM player_activity WHERE user_id=u.id AND action='sign_in' ORDER BY goclick_time_key(occurred_at) DESC LIMIT 1)
+	(` + latestSignIn + `)
 ` + adminPlayerSource
 
 type DailyClicks struct {

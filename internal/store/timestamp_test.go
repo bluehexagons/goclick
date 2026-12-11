@@ -229,7 +229,7 @@ func TestSQLTimestampKeyPrecisionAndRange(t *testing.T) {
 
 func TestChronologicalSignInQueryKeepsUserIndex(t *testing.T) {
 	db := openTestStore(t)
-	rows, err := db.db.Query(`EXPLAIN QUERY PLAN SELECT occurred_at FROM player_activity WHERE user_id=? AND action='sign_in' ORDER BY goclick_time_key(occurred_at) DESC LIMIT 1`, 1)
+	rows, err := db.db.Query(`EXPLAIN QUERY PLAN `+adminPlayersQuery+` WHERE u.id=?`, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,25 @@ func TestChronologicalSignInQueryKeepsUserIndex(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(plan, "\n"), "USING COVERING INDEX player_activity_sign_in (user_id=?)") {
-		t.Fatalf("sign-in lookup no longer selects one user's indexed sign-ins: %v", plan)
+	joined := strings.Join(plan, "\n")
+	for _, search := range []string{"(user_id=?)", "(user_id=? AND occurred_at>?)"} {
+		if !strings.Contains(joined, "USING COVERING INDEX player_activity_sign_in "+search) {
+			t.Fatalf("sign-in lookup lost its indexed anchor or lower bound: %v", plan)
+		}
+	}
+}
+
+func TestLatestSignInCanPrecedeRawMaximumByTwoDates(t *testing.T) {
+	db := openTestStore(t)
+	user := createTestUser(t, db, "sign_ins")
+	const latest = "2026-10-22T23:59:59-24:60"
+	if _, err := db.db.Exec(`INSERT INTO player_activity(user_id,action,occurred_at) VALUES
+		(?,'sign_in','2026-10-24T00:00:00Z'),(?,'sign_in',?), (?,'sign_out','2026-10-30T00:00:00Z')`,
+		user.ID, user.ID, latest, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	player, err := db.AdminPlayer(context.Background(), user.ID)
+	if err != nil || player.LastSignInAt == nil || *player.LastSignInAt != latest {
+		t.Fatalf("player detail: %+v, %v, want sign-in %s", player, err, latest)
 	}
 }

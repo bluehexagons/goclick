@@ -15,8 +15,6 @@ func init() {
 	// timestamps or require schema objects in exported databases.
 	// Raw text indexes cannot decide chronological ranges/order for mixed
 	// formats. Wide date bounds can narrow candidates before exact comparison.
-	// User-scoped sign-in lookups still use the existing partial index's
-	// user_id prefix, then sort that user's sign-ins.
 	registerTimestampFunction("goclick_time_key", func(t time.Time) driver.Value {
 		return timestampSortKey(t)
 	})
@@ -28,6 +26,9 @@ func init() {
 	})
 	registerTimestampFunction("goclick_date_ceiling", func(t time.Time) driver.Value {
 		return timestampDateCeiling(t)
+	})
+	registerTimestampFunction("goclick_date_floor", func(t time.Time) driver.Value {
+		return timestampDateFloor(t)
 	})
 }
 
