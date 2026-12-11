@@ -59,11 +59,7 @@ func (p *ClickProgress) recordDays(previous, first, last int64) {
 	p.BestWeekStreak = max(p.BestWeekStreak, p.WeekStreak)
 }
 
-func readCounters(ctx context.Context, tx *sql.Tx, userID int64) (Counters, bool, bool, error) {
-	var counters Counters
-	var last sql.NullString
-	var recent, hours sql.NullInt64
-	err := tx.QueryRowContext(ctx, `
+const readCountersSQL = `
 		SELECT counters.user_id IS NOT NULL, coalesce(click_count,0), coalesce(day_streak,0),
 		       coalesce(month_streak,0), coalesce(year_streak,0), last_clicked_at,
 		       recent_days, coalesce(week_streak,0), coalesce(best_day_streak,0), coalesce(best_week_streak,0),
@@ -75,7 +71,13 @@ func readCounters(ctx context.Context, tx *sql.Tx, userID int64) (Counters, bool
 			LEFT JOIN click_achievements ON click_achievements.user_id=counters.user_id
 			LEFT JOIN button_achievements ON button_achievements.user_id=users.id
 			LEFT JOIN click_sound_profiles ON click_sound_profiles.user_id=counters.user_id
-		WHERE users.id = ?`, userID).
+		WHERE users.id = ?`
+
+func (s *Store) readCounters(ctx context.Context, tx *sql.Tx, userID int64) (Counters, bool, bool, error) {
+	var counters Counters
+	var last sql.NullString
+	var recent, hours sql.NullInt64
+	err := tx.StmtContext(ctx, s.countersQuery).QueryRowContext(ctx, userID).
 		Scan(&counters.Exists, &counters.Clicks, &counters.DayStreak, &counters.MonthStreak, &counters.YearStreak, &last,
 			&recent, &counters.Progress.WeekStreak, &counters.Progress.BestDayStreak, &counters.Progress.BestWeekStreak,
 			&counters.Achievements.DayClicks, &counters.Achievements.WeekClicks, &counters.Achievements.MonthClicks,

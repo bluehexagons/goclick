@@ -263,7 +263,7 @@ func (s *Store) AdminPlayerDetail(ctx context.Context, id int64, now time.Time) 
 	if err != nil {
 		return detail, err
 	}
-	detail.Counters, _, _, err = readCounters(ctx, tx, id)
+	detail.Counters, _, _, err = s.readCounters(ctx, tx, id)
 	if err != nil {
 		return detail, err
 	}

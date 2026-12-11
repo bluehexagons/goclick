@@ -23,7 +23,8 @@ var (
 )
 
 type Store struct {
-	db *sql.DB
+	db            *sql.DB
+	countersQuery *sql.Stmt
 }
 
 type User struct {
@@ -231,7 +232,16 @@ func Open(path string) (*Store, error) {
 			return nil, err
 		}
 	}
-	return &Store{db: db}, nil
+	// Preparing statements gets a fresh deadline because schema upgrades can
+	// outlive the initial validation deadline.
+	prepareCtx, cancelPrepare := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelPrepare()
+	countersQuery, err := db.PrepareContext(prepareCtx, readCountersSQL)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("prepare counters read: %w", err)
+	}
+	return &Store{db: db, countersQuery: countersQuery}, nil
 }
 
 func initializeSchema(ctx context.Context, db *sql.DB, currentVersion int) error {
@@ -377,7 +387,7 @@ func secureSQLiteFiles(path string) error {
 }
 
 func (s *Store) Close() error {
-	return s.db.Close()
+	return errors.Join(s.countersQuery.Close(), s.db.Close())
 }
 
 func (s *Store) Health(ctx context.Context) error {
@@ -677,7 +687,7 @@ func (s *Store) CurrentCounters(ctx context.Context, userID int64) (Counters, er
 		return Counters{}, fmt.Errorf("begin counters read: %w", err)
 	}
 	defer tx.Rollback()
-	counters, _, _, err := readCounters(ctx, tx, userID)
+	counters, _, _, err := s.readCounters(ctx, tx, userID)
 	return counters, err
 }
 
@@ -705,7 +715,7 @@ func (s *Store) IncrementWithClickFeedback(ctx context.Context, userID int64, no
 	}
 	defer tx.Rollback()
 
-	counters, progressSaved, achievementsSaved, err := readCounters(ctx, tx, userID)
+	counters, progressSaved, achievementsSaved, err := s.readCounters(ctx, tx, userID)
 	if err != nil {
 		return Counters{}, err
 	}

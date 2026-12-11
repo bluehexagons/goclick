@@ -37,7 +37,7 @@ func (s *Store) RecordButtonAchievement(ctx context.Context, userID int64, earne
 		return 0, err
 	}
 	defer tx.Rollback()
-	before, _, _, err := readCounters(ctx, tx, userID)
+	before, _, _, err := s.readCounters(ctx, tx, userID)
 	if err != nil {
 		return 0, err
 	}
