@@ -12,7 +12,6 @@ function renderer(failure) {
     classes = new Set();
   let shaderCount = 0,
     draws = 0,
-    uploads = 0,
     textureUploads = 0,
     attempts = 0,
     timerId = 0,
@@ -20,11 +19,8 @@ function renderer(failure) {
     contextLost = false;
   const images = [],
     paintedImages = [],
+    uploads = [],
     viewports = [];
-  function upload() {
-    uploads++;
-    if (failure === "exception") throw new Error("GPU unavailable");
-  }
   const resource = (kind) => {
     if (failure === kind) return null;
     const item = { kind };
@@ -57,9 +53,11 @@ function renderer(failure) {
       getError: () => (failure === "upload" ? 1285 : 0),
       texImage2D: () => {
         textureUploads++;
-        upload();
       },
-      texSubImage2D: upload,
+      texSubImage2D: (_target, _level, _x, y, _format, _type, surface) => {
+        if (failure === "exception") throw new Error("GPU unavailable");
+        uploads.push({ y, width: surface.width, height: surface.height });
+      },
       drawArrays: () => {
         draws++;
       },
@@ -141,7 +139,7 @@ function renderer(failure) {
     paintedImages,
     lettering,
     paintedText,
-    uploads: () => uploads,
+    uploads,
     textureUploads: () => textureUploads,
     attempts: () => attempts,
     timers,
@@ -237,7 +235,8 @@ test("the full-surface material loads after the first usable frame into the exis
   assert.equal(h.images[0].src, "./button-material.svg");
   h.images[0].onload();
   assert.equal(h.paintedImages[0], h.images[0]);
-  assert.equal(h.uploads(), 2);
+  assert.equal(h.uploads.length, 3);
+  assert.deepEqual(h.uploads.at(-1), { y: 0, width: 780, height: 432 });
   assert.equal(h.textureUploads(), 1);
   assert.equal(h.draws(), 4);
 });
@@ -246,10 +245,10 @@ test("material loading during context loss waits for restoration to upload", () 
   const h = renderer();
   h.lose();
   h.images[0].onload();
-  assert.equal(h.uploads(), 1);
+  assert.equal(h.uploads.length, 2);
   assert.equal(h.paintedImages.length, 0);
   h.restore();
-  assert.equal(h.uploads(), 2);
+  assert.equal(h.uploads.length, 4);
   assert.equal(h.paintedImages[0], h.images[0]);
   assert.equal(h.classes.has("is-rendered"), true);
 });
@@ -275,25 +274,37 @@ test("material and both glow masks can arrive out of order without losing a laye
     assert.equal(h.images[1].src, "./button-glow.svg");
     assert.equal(h.images[2].src, "./button-thought.svg");
     for (const index of order) h.images[index].onload();
-    assert.deepEqual(h.paintedImages.slice(-3), h.images);
-    assert.equal(h.uploads(), 4);
+    assert.deepEqual(
+      h.paintedImages,
+      order.map((index) => h.images[index]),
+    );
+    assert.equal(h.paintedText.length, 1);
+    assert.deepEqual(
+      h.uploads.slice(2).map(({ y }) => y),
+      order.map((index) => [0, 432, 1296][index]),
+    );
     assert.equal(h.classes.has("is-rendered"), true);
   }
 });
 
 test("changing lettering refreshes the GPU atlas with direction and fitted text", () => {
   const h = renderer();
-  const before = h.uploads();
+  const before = h.uploads.length;
+  for (const image of h.images) image.onload();
+  const afterImages = h.uploads.length;
+  assert.equal(afterImages, before + 3);
   h.lettering.textContent = "Long translated label";
   h.lettering.dir = "rtl";
   h.view.draw();
-  assert.equal(h.uploads(), before + 1);
+  assert.equal(h.uploads.length, afterImages + 1);
+  assert.deepEqual(h.uploads.at(-1), { y: 864, width: 780, height: 432 });
+  assert.equal(h.paintedImages.length, 3);
   const painted = h.paintedText.at(-1);
   assert.equal(painted.text, h.lettering.textContent);
   assert.equal(painted.direction, "rtl");
   assert.ok(parseFloat(painted.font.split(" ")[1]) < 114);
   h.view.draw();
-  assert.equal(h.uploads(), before + 1);
+  assert.equal(h.uploads.length, afterImages + 1);
 });
 
 test("lettering changes during context loss are uploaded on recovery", () => {
@@ -385,12 +396,12 @@ test("a 2D context lost while painting cannot replace the current label with a b
   h.fail("atlas-paint");
   h.lettering.textContent = "クリック！";
   h.view.draw();
-  assert.equal(h.uploads(), 1);
+  assert.equal(h.uploads.length, 2);
   assert.equal(h.classes.has("is-rendered"), false);
   assert.equal(h.timers.size, 0);
   h.fail(undefined);
   h.restoreAtlas();
   assert.equal(h.paintedText.at(-1).text, h.lettering.textContent);
-  assert.equal(h.uploads(), 2);
+  assert.equal(h.uploads.length, 4);
   assert.equal(h.classes.has("is-rendered"), true);
 });

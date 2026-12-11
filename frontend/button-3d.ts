@@ -8,6 +8,8 @@ const ATLAS_WIDTH = 780;
 const LAYER_HEIGHT = 432;
 const ATLAS_LAYERS = 4;
 const ATLAS_HEIGHT = LAYER_HEIGHT * ATLAS_LAYERS;
+const MATERIAL_LAYER = 0;
+const LETTERING_LAYER = 2;
 const LABEL_FONT_SIZE = 114;
 const LABEL_MAX_WIDTH = 560;
 const GRAPHICS_RETRY_DELAY = 1000;
@@ -133,7 +135,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       // Move the inscription inside the face, independently of the solid.
       vec2 labelUV = (texCoord - vec2(.5, .5 + letteringPose.z)) / letteringPose.xy + .5;
       labelUV = clamp(labelUV, vec2(0.), vec2(1.));
-      vec2 textCoord = vec2(labelUV.x, (labelUV.y + 2.) / ${ATLAS_LAYERS}.);
+      vec2 textCoord = vec2(labelUV.x, (labelUV.y + ${LETTERING_LAYER}.) / ${ATLAS_LAYERS}.);
       vec4 text = texture2D(surfaceAtlas, textCoord);
       // Sample the mask's slope for a raised bevel, plus a short lower-right
       // extrusion. Relief remains visible at rest and follows the scene light.
@@ -292,43 +294,56 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
   ]) {
     vertex(point, [0, 0, 1]);
   }
-  const label = document.createElement("canvas");
-  let labelContext: CanvasRenderingContext2D | null = null;
+  const layerCanvas = document.createElement("canvas");
+  let layerContext: CanvasRenderingContext2D | null = null;
   const layers: (HTMLImageElement | undefined)[] = [];
+  const dirtyLayers = new Set<number>();
   const lettering = required(".button-label", button);
-  let atlasDirty = true;
   let paintedText = "";
   let paintedDirection: CanvasDirection = "ltr";
-  function atlasLost() {
-    return labelContext?.isContextLost?.() ?? false;
+  function layerCanvasLost() {
+    return layerContext?.isContextLost?.() ?? false;
   }
-  function paintAtlas() {
-    labelContext ??= label.getContext("2d");
-    if (!labelContext || atlasLost()) throw new Error("Button atlas canvas unavailable");
-    if (label.width !== ATLAS_WIDTH) label.width = ATLAS_WIDTH;
-    if (label.height !== ATLAS_HEIGHT) label.height = ATLAS_HEIGHT;
-    // Neutral metal and unlit masks keep the first frame usable before the images load.
-    labelContext.clearRect(0, 0, ATLAS_WIDTH, ATLAS_HEIGHT);
-    labelContext.fillStyle = "#808080";
-    labelContext.fillRect(0, 0, ATLAS_WIDTH, LAYER_HEIGHT);
-    if (layers[0]) labelContext.drawImage(layers[0], 0, 0, ATLAS_WIDTH, LAYER_HEIGHT);
-    if (layers[1]) labelContext.drawImage(layers[1], 0, LAYER_HEIGHT, ATLAS_WIDTH, LAYER_HEIGHT);
-    if (layers[2])
-      labelContext.drawImage(layers[2], 0, LAYER_HEIGHT * 3, ATLAS_WIDTH, LAYER_HEIGHT);
+  function paintLettering(context: CanvasRenderingContext2D) {
     paintedText = lettering.textContent;
     paintedDirection = lettering.dir === "rtl" ? "rtl" : "ltr";
-    labelContext.direction = paintedDirection;
-    labelContext.font = `700 ${LABEL_FONT_SIZE}px system-ui, sans-serif`;
-    const width = labelContext.measureText(paintedText).width;
+    context.direction = paintedDirection;
+    context.font = `700 ${LABEL_FONT_SIZE}px system-ui, sans-serif`;
+    const width = context.measureText(paintedText).width;
     // Keep long translations inside the flat face rather than the bevel.
     if (width > LABEL_MAX_WIDTH)
-      labelContext.font = `700 ${(LABEL_FONT_SIZE * LABEL_MAX_WIDTH) / width}px system-ui, sans-serif`;
-    labelContext.textAlign = "center";
-    labelContext.textBaseline = "middle";
-    labelContext.fillStyle = "#fff";
-    labelContext.fillText(paintedText, ATLAS_WIDTH / 2, LAYER_HEIGHT * 2.5 + 6);
-    if (atlasLost()) throw new Error("Button atlas canvas was lost during painting");
-    atlasDirty = false;
+      context.font = `700 ${(LABEL_FONT_SIZE * LABEL_MAX_WIDTH) / width}px system-ui, sans-serif`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = "#fff";
+    context.fillText(paintedText, ATLAS_WIDTH / 2, LAYER_HEIGHT / 2 + 6);
+  }
+  function uploadLayer(gl: WebGLRenderingContext, layer: number) {
+    layerContext ??= layerCanvas.getContext("2d");
+    if (!layerContext || layerCanvasLost()) throw new Error("Button atlas canvas unavailable");
+    if (layerCanvas.width !== ATLAS_WIDTH) layerCanvas.width = ATLAS_WIDTH;
+    if (layerCanvas.height !== LAYER_HEIGHT) layerCanvas.height = LAYER_HEIGHT;
+    layerContext.clearRect(0, 0, ATLAS_WIDTH, LAYER_HEIGHT);
+    if (layer === LETTERING_LAYER) {
+      paintLettering(layerContext);
+    } else {
+      if (layer === MATERIAL_LAYER) {
+        layerContext.fillStyle = "#808080";
+        layerContext.fillRect(0, 0, ATLAS_WIDTH, LAYER_HEIGHT);
+      }
+      const image = layers[layer];
+      if (image) layerContext.drawImage(image, 0, 0, ATLAS_WIDTH, LAYER_HEIGHT);
+    }
+    if (layerCanvasLost()) throw new Error("Button atlas canvas was lost during painting");
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      layer * LAYER_HEIGHT,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      layerCanvas,
+    );
   }
   function initialize(gl: WebGLRenderingContext): Resources | null {
     let program: WebGLProgram | null = null,
@@ -369,7 +384,21 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       texture = gl.createTexture();
       if (!texture) throw new Error("Button texture allocation failed");
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, label);
+      // Empty mask layers stay transparent until their images arrive.
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        ATLAS_WIDTH,
+        ATLAS_HEIGHT,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        null,
+      );
+      dirtyLayers.add(MATERIAL_LAYER);
+      dirtyLayers.add(LETTERING_LAYER);
+      layers.forEach((_, layer) => dirtyLayers.add(layer));
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -434,18 +463,19 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       gl.deleteTexture(resources.texture);
     }
     resources = null;
+    dirtyLayers.clear();
     previousFrame = undefined;
     if (gl) resizeCanvas(1, 1);
-    if (!atlasLost()) {
-      if (label.width !== 1) label.width = 1;
-      if (label.height !== 1) label.height = 1;
+    if (!layerCanvasLost()) {
+      if (layerCanvas.width !== 1) layerCanvas.width = 1;
+      if (layerCanvas.height !== 1) layerCanvas.height = 1;
     }
   }
   function graphicsFailed() {
     suspend();
     // A lost context needs its browser restoration event. Give other transient
     // failures one retry per activation without retrying on every draw.
-    if (!canRetry || gl?.isContextLost() || atlasLost()) return;
+    if (!canRetry || gl?.isContextLost() || layerCanvasLost()) return;
     canRetry = false;
     retryTimer = window.setTimeout(() => {
       retryTimer = 0;
@@ -458,7 +488,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     rebuild();
   }
   function rebuild() {
-    if (!visible() || atlasLost() || gl?.isContextLost()) return;
+    if (!visible() || layerCanvasLost() || gl?.isContextLost()) return;
     if (!resources) {
       try {
         gl ??= canvas.getContext("webgl", {
@@ -467,7 +497,6 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
           premultipliedAlpha: true,
         });
         if (!gl) throw new Error("Button WebGL context unavailable");
-        paintAtlas();
         resources = initialize(gl);
         if (!resources) throw new Error("Button graphics initialization failed");
       } catch {
@@ -486,10 +515,11 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
         return;
       }
       const direction = lettering.dir === "rtl" ? "rtl" : "ltr";
-      if (atlasDirty || paintedText !== lettering.textContent || paintedDirection !== direction) {
-        paintAtlas();
-        // The atlas keeps its dimensions when the material or lettering changes.
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, label);
+      if (paintedText !== lettering.textContent || paintedDirection !== direction)
+        dirtyLayers.add(LETTERING_LAYER);
+      if (dirtyLayers.size) {
+        for (const layer of dirtyLayers) uploadLayer(gl, layer);
+        dirtyLayers.clear();
         if (gl.getError() !== gl.NO_ERROR) throw new Error("Button atlas update failed");
       }
       if (!render(gl, resources.uniforms, buttonWidth ?? button.offsetWidth))
@@ -583,18 +613,22 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     suspend();
   });
   canvas.addEventListener("webglcontextrestored", resume);
-  label.addEventListener("contextrestored", () => {
+  layerCanvas.addEventListener("contextrestored", () => {
     // A previously uploaded texture survives an isolated loss of the 2D canvas.
     if (resources) return;
     if (visible()) resume();
     else suspend();
   });
-  const sources = ["./button-material.svg", "./button-glow.svg", "./button-thought.svg"];
-  for (const [index, source] of sources.entries()) {
+  const sources = [
+    [MATERIAL_LAYER, "./button-material.svg"],
+    [1, "./button-glow.svg"],
+    [3, "./button-thought.svg"],
+  ] as const;
+  for (const [layer, source] of sources) {
     const image = new Image();
     image.onload = () => {
-      layers[index] = image;
-      atlasDirty = true;
+      layers[layer] = image;
+      dirtyLayers.add(layer);
       draw();
     };
     image.src = source;

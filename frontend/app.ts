@@ -98,6 +98,7 @@ let displayedCounters: Counters = {};
 const lastClicks = new Map<string, { time: string | null; saved: number }>();
 const lastClickKey = () => (localMode ? "local" : `account:${user?.id ?? ""}`);
 const lastClick = $("#last-click");
+let displayedLastClick: { time: string; language: Language } | undefined;
 const offlineStartNotice = $("#offline-start-notice");
 let offlineStartTimer = 0;
 let gameReady = false;
@@ -562,9 +563,14 @@ function paintLastClick(saved = false) {
   lastClick.hidden = !entry?.time;
   if (!entry?.time) return;
   if (saved) entry.saved = Math.min(6, entry.saved + 1);
-  lastClick.textContent = t("lastClick", {
-    time: parseStoredTimestamp(entry.time).toLocaleString(currentLanguage()),
-  });
+  // The date stays fixed while confirmed saves fade the notice.
+  const language = currentLanguage();
+  if (displayedLastClick?.time !== entry.time || displayedLastClick.language !== language) {
+    lastClick.textContent = t("lastClick", {
+      time: parseStoredTimestamp(entry.time).toLocaleString(language),
+    });
+    displayedLastClick = { time: entry.time, language };
+  }
   lastClick.style.setProperty("--last-click-opacity", String(1 - entry.saved / 6));
   lastClick.setAttribute("aria-hidden", String(entry.saved >= 6));
 }
