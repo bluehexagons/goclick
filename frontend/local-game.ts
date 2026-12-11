@@ -28,6 +28,8 @@ const localGame = (() => {
   function validate(counters: unknown): Counters {
     if (!isRecord(counters)) throw new Error("Invalid local counters.");
     const result: Counters = {};
+    let previousTimestamp: string | undefined;
+    let normalizedTimestamp = "";
     for (const kind of kinds) {
       const entity = counters[kind];
       if (entity == null) {
@@ -42,12 +44,18 @@ const localGame = (() => {
       )
         throw new Error("Invalid local click or streak total.");
       const time = entity.modified_time;
-      if (time != null && (typeof time !== "string" || !Number.isFinite(Date.parse(time))))
-        throw new Error("Invalid local save timestamp.");
-      result[kind] = {
-        count: entity.count,
-        modified_time: typeof time === "string" ? new Date(time).toISOString() : null,
-      };
+      let modifiedTime: string | null = null;
+      if (time != null) {
+        if (typeof time !== "string") throw new Error("Invalid local save timestamp.");
+        if (time !== previousTimestamp) {
+          const date = new Date(time);
+          if (!Number.isFinite(date.getTime())) throw new Error("Invalid local save timestamp.");
+          previousTimestamp = time;
+          normalizedTimestamp = date.toISOString();
+        }
+        modifiedTime = normalizedTimestamp;
+      }
+      result[kind] = { count: entity.count, modified_time: modifiedTime };
     }
     const last = result.click_count?.modified_time;
     const daily = result.streak_counter_day?.count ?? 0;
@@ -168,16 +176,15 @@ const localGame = (() => {
     const raw = localStorage.getItem(key);
     return raw === null ? validate({}) : decode(raw);
   }
+  function serialize(counters: Counters) {
+    return JSON.stringify({ format: "goclick-local", version: 1, counters }, null, 2);
+  }
   function encode(counters: Counters) {
-    return JSON.stringify(
-      { format: "goclick-local", version: 1, counters: validate(counters) },
-      null,
-      2,
-    );
+    return serialize(validate(counters));
   }
   function write(counters: Counters) {
     const clean = validate(counters);
-    localStorage.setItem(key, encode(clean));
+    localStorage.setItem(key, serialize(clean));
     return clean;
   }
   function period(time: string, index: number) {

@@ -106,6 +106,27 @@ test("local saves round-trip and reject invalid imports without overwriting", ()
   assert.equal(storage.get(game.key), "corrupt save");
 });
 
+test("local saves normalize shared and distinct timestamps without changing streak periods", () => {
+  const { game } = harness();
+  const earlier = "2025-12-31T21:15:00-02:00";
+  const imported = game.replace({
+    click_count: { count: 12, modified_time: "2026-01-01T01:00:00+01:00" },
+    streak_counter_day: { count: 5, modified_time: earlier },
+    streak_counter_month: { count: 2, modified_time: earlier },
+    streak_counter_year: { count: 2, modified_time: "2024-12-31T12:00:00Z" },
+  });
+  assert.equal(imported.click_count.modified_time, "2026-01-01T00:00:00.000Z");
+  assert.equal(imported.streak_counter_day.modified_time, "2025-12-31T23:15:00.000Z");
+  assert.equal(imported.streak_counter_month.modified_time, "2025-12-31T23:15:00.000Z");
+  assert.equal(imported.streak_counter_year.modified_time, "2024-12-31T12:00:00.000Z");
+  assert.deepEqual(game.read(), imported);
+
+  const saved = game.increment(new Date("2026-01-01T00:01:00Z"));
+  assert.equal(saved.streak_counter_day.count, 6);
+  assert.equal(saved.streak_counter_month.count, 3);
+  assert.equal(saved.streak_counter_year.count, 1);
+});
+
 test("concurrent local clicks reread the slot inside the browser lock", async () => {
   const { game } = harness();
   await Promise.all(Array.from({ length: 40 }, () => game.change(() => game.increment())));
