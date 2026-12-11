@@ -133,11 +133,7 @@ func New(database *store.Store, config Config) (*App, error) {
 			return nil, fmt.Errorf("prepare password verifier: %w", err)
 		}
 	}
-	static, err := fs.Sub(webFiles, "web")
-	if err != nil {
-		return nil, fmt.Errorf("open embedded frontend: %w", err)
-	}
-	publicAssets, err := loadPublicAssets(static)
+	frontend, err := loadEmbeddedFrontend()
 	if err != nil {
 		return nil, err
 	}
@@ -154,8 +150,8 @@ func New(database *store.Store, config Config) (*App, error) {
 		logger:            config.Logger,
 		now:               config.Now,
 		dummyHash:         dummyHash,
-		static:            static,
-		publicAssets:      publicAssets,
+		static:            frontend.static,
+		publicAssets:      frontend.public,
 		backupDir:         config.BackupDir,
 		passwordSlots:     make(chan struct{}, config.PasswordConcurrency),
 	}

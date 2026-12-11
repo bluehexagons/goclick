@@ -17,7 +17,6 @@ const GRAPHICS_RETRY_DELAY = 1000;
 // perspective so its accessible hit surface follows the rendered face.
 function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Renderer {
   const canvas = required<HTMLCanvasElement>(".button-scene", stage);
-  const rig = required(".button-rig", stage);
   let gl: WebGLRenderingContext | null = null;
 
   const vertexSource = `
@@ -478,7 +477,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     }
     draw();
   }
-  function draw(next: ButtonState = state) {
+  function draw(next: ButtonState = state, buttonWidth?: number) {
     state = { ...next };
     if (!gl || !resources || !visible()) return;
     try {
@@ -493,19 +492,20 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, label);
         if (gl.getError() !== gl.NO_ERROR) throw new Error("Button atlas update failed");
       }
-      if (!render(gl, resources.uniforms)) throw new Error("Button frame unavailable");
+      if (!render(gl, resources.uniforms, buttonWidth ?? button.offsetWidth))
+        throw new Error("Button frame unavailable");
       stage.classList.add("is-rendered");
     } catch {
       graphicsFailed();
     }
   }
-  function render(gl: WebGLRenderingContext, uniforms: Resources["uniforms"]) {
+  function render(gl: WebGLRenderingContext, uniforms: Resources["uniforms"], buttonWidth: number) {
     const root = document.documentElement;
     if (!root.clientWidth || !root.clientHeight) return false;
     const bounds = stage.getBoundingClientRect();
     const scene = projectButtonScene(
       state,
-      button.offsetWidth,
+      buttonWidth,
       bounds,
       { width: root.clientWidth, height: root.clientHeight },
       previousFrame,
@@ -527,7 +527,6 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     if (!drawingBufferWidth || !drawingBufferHeight) return false;
     gl.viewport(0, 0, drawingBufferWidth, drawingBufferHeight);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    rig.style.setProperty("--lift", `${scene.lift.toFixed(3)}px`);
     gl.uniform2f(uniforms.viewport, width, height);
     gl.uniform2f(uniforms.origin, scene.originX, scene.originY);
     gl.uniform1f(uniforms.copper, Math.max(0, Math.min(1, state.copper)));

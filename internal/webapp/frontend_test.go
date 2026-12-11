@@ -1,7 +1,9 @@
 package webapp
 
 import (
-	"io/fs"
+	"bytes"
+	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,15 +12,59 @@ import (
 
 func frontendTestApp(t *testing.T) *App {
 	t.Helper()
-	static, err := fs.Sub(webFiles, "web")
-	if err != nil {
-		t.Fatalf("open embedded frontend: %v", err)
-	}
-	assets, err := loadPublicAssets(static)
+	frontend, err := loadEmbeddedFrontend()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &App{publicAssets: assets}
+	return &App{publicAssets: frontend.public}
+}
+
+func TestFrontendCompressedAssetNegotiation(t *testing.T) {
+	app := frontendTestApp(t)
+	get := func(method, encoding, etag string) *httptest.ResponseRecorder {
+		response := httptest.NewRecorder()
+		request := httptest.NewRequest(method, "/app.js", nil)
+		request.Header.Set("Accept-Encoding", encoding)
+		request.Header.Set("If-None-Match", etag)
+		app.frontend(response, request)
+		if response.Header().Get("Vary") != "Accept-Encoding" {
+			t.Fatal("asset response must vary by Accept-Encoding")
+		}
+		return response
+	}
+	identity := get(http.MethodGet, "", "")
+	compressed := get(http.MethodGet, "br, GZIP", "")
+	if identity.Code != http.StatusOK || compressed.Code != http.StatusOK ||
+		compressed.Header().Get("Content-Encoding") != "gzip" ||
+		compressed.Header().Get("ETag") == identity.Header().Get("ETag") ||
+		compressed.Body.Len() >= identity.Body.Len() {
+		t.Fatal("gzip must serve a smaller representation with a distinct ETag")
+	}
+	reader, err := gzip.NewReader(compressed.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	decoded, err := io.ReadAll(reader)
+	if err != nil || !bytes.Equal(decoded, identity.Body.Bytes()) {
+		t.Fatalf("gzip does not decode to the embedded asset: %v", err)
+	}
+	for _, encoding := range []string{"br", "*;q=1, gzip;q=0", "gzip;q=0.5, identity;q=1"} {
+		response := get(http.MethodGet, encoding, identity.Header().Get("ETag"))
+		if response.Code != http.StatusNotModified || response.Header().Get("Content-Encoding") != "" {
+			t.Errorf("expected identity revalidation with Accept-Encoding %q", encoding)
+		}
+	}
+	gzipETag := compressed.Header().Get("ETag")
+	revalidated := get(http.MethodGet, "br, *;q=0.5", gzipETag)
+	if revalidated.Code != http.StatusNotModified || revalidated.Body.Len() != 0 {
+		t.Fatal("the gzip representation must revalidate")
+	}
+	head := get(http.MethodHead, "gzip", identity.Header().Get("ETag"))
+	if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("ETag") != gzipETag ||
+		head.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatal("HEAD should negotiate gzip without a body or a match on the identity ETag")
+	}
 }
 
 func TestFrontendBrowserCompatibilityAssets(t *testing.T) {

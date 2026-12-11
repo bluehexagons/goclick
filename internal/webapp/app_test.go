@@ -479,10 +479,10 @@ func TestFrontendIsEmbedded(t *testing.T) {
 	script := readBody(t, response)
 	if response.StatusCode != http.StatusOK ||
 		cacheControl != "no-cache" ||
-		!strings.Contains(script, "handleExpiredSession") ||
-		!strings.Contains(script, "clickGeneration") ||
-		!strings.Contains(script, "maxPendingClicks") {
-		t.Fatalf("frontend script status/cache/body = %d %q %q", response.StatusCode, cacheControl, script)
+		!strings.Contains(script, "/api/game") ||
+		!strings.Contains(script, "#click-button") ||
+		!strings.Contains(script, "goclick-local") {
+		t.Fatalf("frontend script status/cache = %d %q, body length = %d", response.StatusCode, cacheControl, len(script))
 	}
 }
 

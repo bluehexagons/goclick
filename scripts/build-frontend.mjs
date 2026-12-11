@@ -15,6 +15,7 @@ const output = await build({
     ? sourceFiles.map((file) => `frontend/${file}`)
     : ["frontend/app.ts", "frontend/admin.ts"],
   bundle: !testing,
+  minify: !testing,
   format: testing ? "cjs" : "iife",
   platform: testing ? "node" : "browser",
   target: "es2022",

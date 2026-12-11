@@ -407,13 +407,40 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     if (reducedMotion.matches) readiness = readyTarget();
     // Bring the hover or focus finish back along the copper release curve.
     current.readyLight = readiness * (1 - Math.max(current.press, current.copper));
-    rig.style.setProperty("--ready-light", current.readyLight.toFixed(3));
     const labelProgress =
       labelChangedAt === null ? 1 : clamp((time - labelChangedAt) / LABEL_REVEAL_MS, 0, 1);
     if (labelProgress === 1) labelChangedAt = null;
     current.labelOpacity = 1 - 0.68 * (1 - labelProgress) ** 2;
-    rig.style.setProperty("--label-opacity", current.labelOpacity.toFixed(3));
+    current.reducedMotion = reducedMotion.matches;
+    if (thoughtRelease && time - thoughtRelease.startedAt >= thoughtReleaseDuration)
+      thoughtRelease = null;
+    current.thoughtLight = undefined;
+    if (!clickBlocked()) {
+      if (thoughtHold)
+        current.thoughtLight = thoughtLighting(time - pressedAt, reducedMotion.matches);
+      else if (thoughtRelease) {
+        const fade = fadeThoughtLight(time - thoughtRelease.startedAt, thoughtReleaseDuration);
+        current.thoughtLight = { glow: thoughtRelease.glow * fade, wave: 0 };
+      }
+    }
+    const { glow: thoughtGlow, wave, radius = 0 } = current.thoughtLight ?? { glow: 0, wave: 0 };
+    const awardElapsed = thoughtAwardedAt === null ? Infinity : time - thoughtAwardedAt;
+    if (awardElapsed >= thoughtAwardDuration) thoughtAwardedAt = null;
+    const award = reducedMotion.matches
+      ? { flash: Number(thoughtAwardedAt !== null), afterglow: 0 }
+      : thoughtAwardLighting(awardElapsed);
+    const inlayGlow = Math.max(thoughtGlow, award.afterglow);
+    current.thoughtLight = { glow: inlayGlow, wave, radius };
+    current.thoughtAwardLight = award.flash;
+    // Read layout together before updating the canvas, cord, and CSS pose.
     const width = button.offsetWidth;
+    const height = button.offsetHeight;
+    const stageWidth = stage.clientWidth;
+    const stageHeight = stage.clientHeight;
+    renderer?.draw(current, width);
+
+    rig.style.setProperty("--ready-light", current.readyLight.toFixed(3));
+    rig.style.setProperty("--label-opacity", current.labelOpacity.toFixed(3));
     if ((outletControl || outletPicture) && width > 0) {
       const scale = outletScaleFor(width, outletControl ? 370 : 260);
       if (scale !== outletScale) {
@@ -427,7 +454,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       }
     }
     const cable =
-      power && stage.clientWidth && stage.clientHeight
+      power && stageWidth && stageHeight
         ? projectButtonPower(current, width, plugState, {
             progress,
             looseBeforeDetach,
@@ -453,10 +480,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     if (power && cable) {
       plugPosition = { x: cable.startX, y: cable.startY };
       stage.style.setProperty("--cord-scale", cable.thickness.toFixed(3));
-      power.setAttribute(
-        "viewBox",
-        `${-stage.clientWidth / 2} ${-stage.clientHeight / 2} ${stage.clientWidth} ${stage.clientHeight}`,
-      );
+      const viewBox = `${-stageWidth / 2} ${-stageHeight / 2} ${stageWidth} ${stageHeight}`;
+      if (power.getAttribute("viewBox") !== viewBox) power.setAttribute("viewBox", viewBox);
       for (const cord of cords ?? []) cord.setAttribute("d", cable.cord);
       plug?.setAttribute("transform", cable.plugTransform);
       plugEdge?.setAttribute("transform", cable.plugEdgeTransform);
@@ -483,27 +508,6 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       delete stage.dataset.contact;
       stage.style.setProperty("--contact-light", "0");
     }
-    current.reducedMotion = reducedMotion.matches;
-    if (thoughtRelease && time - thoughtRelease.startedAt >= thoughtReleaseDuration)
-      thoughtRelease = null;
-    current.thoughtLight = undefined;
-    if (!clickBlocked()) {
-      if (thoughtHold)
-        current.thoughtLight = thoughtLighting(time - pressedAt, reducedMotion.matches);
-      else if (thoughtRelease) {
-        const fade = fadeThoughtLight(time - thoughtRelease.startedAt, thoughtReleaseDuration);
-        current.thoughtLight = { glow: thoughtRelease.glow * fade, wave: 0 };
-      }
-    }
-    const { glow: thoughtGlow, wave, radius = 0 } = current.thoughtLight ?? { glow: 0, wave: 0 };
-    const awardElapsed = thoughtAwardedAt === null ? Infinity : time - thoughtAwardedAt;
-    if (awardElapsed >= thoughtAwardDuration) thoughtAwardedAt = null;
-    const award = reducedMotion.matches
-      ? { flash: Number(thoughtAwardedAt !== null), afterglow: 0 }
-      : thoughtAwardLighting(awardElapsed);
-    const inlayGlow = Math.max(thoughtGlow, award.afterglow);
-    current.thoughtLight = { glow: inlayGlow, wave, radius };
-    current.thoughtAwardLight = award.flash;
     rig.style.setProperty("--thought-glow", inlayGlow.toFixed(3));
     rig.style.setProperty("--thought-wave", wave.toFixed(3));
     rig.style.setProperty("--thought-award-light", award.flash.toFixed(3));
@@ -511,14 +515,11 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     const lettering = projectButtonLettering(current);
     rig.style.setProperty("--label-scale-x", lettering.scaleX.toFixed(3));
     rig.style.setProperty("--label-scale-y", lettering.scaleY.toFixed(3));
-    rig.style.setProperty(
-      "--label-shift",
-      `${(lettering.shiftY * button.offsetHeight).toFixed(3)}px`,
-    );
+    rig.style.setProperty("--label-shift", `${(lettering.shiftY * height).toFixed(3)}px`);
     rig.style.setProperty("--label-ink", lettering.ink.toFixed(3));
     rig.style.setProperty("--label-charge", lettering.charge.toFixed(3));
     rig.style.setProperty("--label-light", lettering.light.toFixed(3));
-    const pose = projectButtonPose(current, button.offsetWidth);
+    const pose = projectButtonPose(current, width);
     rig.style.setProperty("--shift-x", `${pose.x.toFixed(3)}px`);
     rig.style.setProperty("--shift-y", `${pose.y.toFixed(3)}px`);
     rig.style.setProperty("--lift", `${pose.lift.toFixed(3)}px`);
@@ -542,7 +543,6 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       "--glow-color",
       `rgb(${glowColor.map((value) => Math.round(value * 255)).join(" ")})`,
     );
-    renderer?.draw(current);
     const readoutMoving = readout && (dt > 0 || reducedMotion.matches) && moveReadout(readout, dt);
     return readoutMoving;
   }
