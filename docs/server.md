@@ -6,7 +6,7 @@ bcrypt implementation.
 
 ## Run it
 
-Go 1.27.4 or newer is required.
+Go 1.27.5 or newer is required.
 
 ```bash
 go run ./cmd/server
