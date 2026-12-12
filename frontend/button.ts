@@ -437,7 +437,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     const height = button.offsetHeight;
     const stageWidth = stage.clientWidth;
     const stageHeight = stage.clientHeight;
-    renderer?.draw(current, width, dt);
+    renderer?.draw(current, width);
 
     rig.style.setProperty("--ready-light", current.readyLight.toFixed(3));
     rig.style.setProperty("--label-opacity", current.labelOpacity.toFixed(3));

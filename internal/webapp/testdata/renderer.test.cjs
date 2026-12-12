@@ -110,9 +110,7 @@ function renderer(failure, devicePixelRatio = 1) {
     documentElement: { clientWidth: 800, clientHeight: 700 },
     createElement: () => atlas,
   };
-  let now = 0;
   const runtime = frontend({
-    performance: { now: () => now },
     document,
     window: {
       devicePixelRatio,
@@ -137,9 +135,6 @@ function renderer(failure, devicePixelRatio = 1) {
     atlas,
     document,
     viewports,
-    advance(ms) {
-      now += ms;
-    },
     images,
     paintedImages,
     lettering,
@@ -411,34 +406,30 @@ test("a 2D context lost while painting cannot replace the current label with a b
   assert.equal(h.classes.has("is-rendered"), true);
 });
 
-test("only sustained missed frames reduce motion resolution and the settled button sharpens", () => {
-  const h = renderer(undefined, 2);
-  const width = h.canvas.width;
-  const cssWidth = h.canvas.style.width;
-  const tick = (elapsed) => h.view.draw(undefined, undefined, elapsed);
-  tick(2);
-  for (let i = 0; i < 7; i++) tick(1);
-  assert.equal(h.canvas.width, width);
-  assert.equal(h.timers.size, 0);
-  for (let i = 0; i < 8; i++) tick(2);
-  assert.equal(h.canvas.width, width / 2);
-  h.view.draw();
-  assert.equal(h.canvas.width, width / 2, "intermediate updates reuse the motion buffer");
-  for (let i = 0; i < 8; i++) tick(2);
-  assert.equal(h.canvas.width, Math.round(width * 0.375));
-  assert.equal(h.canvas.style.width, cssWidth);
-  assert.equal(h.timers.size, 1);
-  h.retry();
-  assert.equal(h.canvas.width, width);
-  assert.equal(h.timers.size, 0);
-  h.advance(11000);
-  tick(1);
-  assert.equal(h.canvas.width, width, "recheck full quality after a break");
-  for (let i = 0; i < 8; i++) tick(2);
-  assert.equal(h.timers.size, 1);
-  h.view.suspend();
-  assert.equal(h.timers.size, 0);
-  h.view.resume();
-  tick(1);
-  assert.equal(h.canvas.width, width);
+test("tilt and recoil preserve display density without a delayed sharpening pass", () => {
+  for (const ratio of [1, 1.5, 2]) {
+    const h = renderer(undefined, ratio);
+    for (let i = 0; i <= 24; i++) {
+      const tilt = Math.sin((i * Math.PI) / 12);
+      const press = Math.max(0, tilt);
+      h.view.draw({
+        x: 48 * tilt,
+        y: 0,
+        rx: -8 * tilt,
+        ry: 12 * tilt,
+        press,
+        copper: press,
+        pop: -0.05 * tilt,
+        flash: 0,
+        response: 0,
+        responseProgress: 0,
+        responseColor: [0.38, 0.84, 0.8],
+      });
+      assert.ok(h.classes.has("is-rendered"));
+      for (const axis of ["width", "height"]) {
+        assert.equal(h.canvas[axis], Math.round(parseFloat(h.canvas.style[axis]) * ratio));
+      }
+      assert.equal(h.timers.size, 0);
+    }
+  }
 });

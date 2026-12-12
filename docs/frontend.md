@@ -46,14 +46,16 @@ setup or draw failure, the renderer can make one delayed retry while the view
 stays visible before waiting for one of those events.
 
 Press, release, and save feedback share the next WebGL animation frame. Scoring
-and audio still run on input. If at least four of eight animation frames take
-longer than 22.5 ms, the renderer lowers the canvas pixel ratio during motion,
-first to 1 on high-density displays and then to 0.75 if needed. The CSS size
-and hit area stay fixed. The button returns to full detail 250 ms after motion
-stops and retries full-resolution animation after ten seconds of inactivity.
+and audio still run on input. The drawing buffer uses the same pixel density
+at rest, during continuous drags, and through recoil (up to 2× device scale).
+The renderer draws the solid first so depth testing can skip the shadow
+behind the button.
 
-The front bevel rolls into the side wall with a continuous highlight. The
-engraved tracks and raised lettering are slightly shaded at rest. Mouse
+A polished strip follows the curved bevel. A save lights it from the top
+center down both sides. Light spills beyond the rim, following the tilt and
+press depth. Impact sparks lose speed as they arc away from the lip, with
+slower glints on release, rebound, power changes, and translation awards.
+The engraved tracks and raised lettering are slightly shaded at rest. Mouse
 hover or keyboard focus eases that shading away to reveal the original finish.
 Reduced motion changes the shading immediately.
 When the label changes language, the new lettering appears immediately and

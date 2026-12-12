@@ -120,7 +120,7 @@ export interface ButtonResponseEffect {
   affectFace?: boolean;
 }
 export interface Renderer {
-  draw(state?: ButtonState, buttonWidth?: number, elapsedFrames?: number): void;
+  draw(state?: ButtonState, buttonWidth?: number): void;
   resume(): void;
   suspend(): void;
 }

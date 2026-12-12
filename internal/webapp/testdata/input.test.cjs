@@ -785,7 +785,14 @@ test("impact and reply particles keep separate colors and stay within the layer 
   const sparks = layer.children.filter((particle) => particle.dataset.event === "release");
   assert.deepEqual(
     new Set(sparks.map((particle) => particle.dataset.shape)),
-    new Set(["chip", "spark"]),
+    new Set(["chip", "spark", "glint"]),
+  );
+  const glint = sparks.find((p) => p.dataset.shape === "glint").animations[0];
+  const spark = sparks.find((p) => p.dataset.shape === "spark").animations[0];
+  assert.ok(glint.options.duration > spark.options.duration);
+  assert.deepEqual(
+    Array.from(glint.keyframes, (frame) => frame.opacity),
+    [0, 1, 0.74, 0],
   );
   const originalColor = sparks[0].props.get("--particle-color");
   h.controller.respond("pending");
@@ -802,7 +809,7 @@ test("impact and reply particles keep separate colors and stay within the layer 
   assert.equal(h.stage.dataset.response, "pending");
   assert.equal(sparks[0].props.get("--particle-color"), originalColor);
   for (let i = 0; i < 20; i++) h.button.click();
-  assert.ok(layer.childElementCount <= 64);
+  assert.ok(layer.childElementCount <= 144);
   assert.equal(sparks[0].animationCancelled, true);
   h.controller.reset();
   assert.equal(layer.childElementCount, 0);
@@ -978,7 +985,7 @@ test("quick taps kick harder and leave bounded sparks alive across presses", () 
     h.pointer("pointerdown", i);
     h.pointer("pointerup", i);
   }
-  assert.ok(cloud.childElementCount <= 64);
+  assert.ok(cloud.childElementCount <= 144);
 });
 
 test("a deliberate fresh drag coasts on release while tiny movements and stale drags do not", () => {

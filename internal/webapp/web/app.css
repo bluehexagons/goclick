@@ -1065,6 +1065,31 @@ select:focus,
   transform: translate3d(var(--shift-x, 0px), var(--shift-y, 0px), var(--lift, 0px))
     rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(var(--button-pop, 1));
 }
+/* The spill follows the same perspective and press depth as the metal.
+   Keep its center transparent so the lettering always stays in focus. */
+:root:not([data-reduced-motion="true"]) .button-rig::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 11% / 20%;
+  transform: translateZ(calc(12px - var(--press, 0) * 24px));
+  color: color-mix(
+    in srgb,
+    var(--glow-color, #38b875),
+    #80d4ff calc(max(var(--thought-glow, 0), var(--thought-award-light, 0)) * 100%)
+  );
+  box-shadow:
+    0 0 10px -2px currentColor,
+    0 0 30px -3px currentColor;
+  opacity: min(
+    0.62,
+    calc(
+      var(--glow-intensity, 0) * 0.42 + var(--thought-glow, 0) * 0.26 +
+        var(--thought-award-light, 0) * 0.4
+    )
+  );
+  pointer-events: none;
+}
 .click-button {
   --resting-shade: calc((1 - var(--ready-light, 0)) * (1 - var(--copper, 0)));
   --thought-sweep: radial-gradient(
@@ -1268,6 +1293,17 @@ select:focus,
   background: linear-gradient(90deg, transparent, var(--particle-color) 55%, white 92%);
   box-shadow: 2px 0 5px -1px var(--particle-color);
   border-radius: 99px;
+}
+.button-particle[data-shape="glint"] {
+  background: radial-gradient(closest-side, white 5%, var(--particle-color) 16%, transparent 98%);
+  box-shadow: none;
+}
+.button-particle[data-shape="glint"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: white;
+  clip-path: polygon(50% 0, 57% 41%, 100% 50%, 57% 59%, 50% 100%, 43% 59%, 0 50%, 43% 41%);
 }
 .button-particle[data-shape="chip"] {
   background: linear-gradient(135deg, white, var(--particle-color) 42%);

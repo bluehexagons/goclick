@@ -33,38 +33,46 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     uniform float recession;
     uniform mediump float shadow;
     uniform vec2 origin;
+    uniform vec2 shadowCenter;
+    uniform mediump vec2 shadowSize;
+    uniform mediump float shadowBlur;
     varying vec3 worldPosition;
     varying vec3 worldNormal;
     varying vec2 texCoord;
-    varying float frontFace;
+    varying float surfaceBand;
     void main() {
       if (shadow > .5) {
-        // Full drawing-surface quad, reconstructed on the background plane.
-        // Its bounds follow the projected shadow rather than a fixed world box.
-        worldPosition = vec3((position.xy * viewport * .5 - origin) * (892. / 850.), -42.);
+        // Limit the quad to the penumbra on the ground plane. Interpolate
+        // relative to the shadow center to retain precision on long drags.
+        worldPosition = vec3(position.xy * (shadowSize + shadowBlur), -42.);
+        vec2 screen = (shadowCenter + worldPosition.xy) * (850. / 892.) + origin;
         worldNormal = vec3(0., 0., 1.);
         texCoord = uv;
-        frontFace = 0.;
-        gl_Position = vec4(position.x, -position.y, 0., 1.);
+        surfaceBand = 0.;
+        // Behind the entire solid, just inside the far clip plane.
+        gl_Position = vec4(screen * vec2(2., -2.) / viewport, .9999, 1.);
         return;
       }
       worldPosition = rotation * vec3(position.xy * scale, position.z - recession)
         + translation;
       worldNormal = rotation * normalize(vec3(normal.xy / scale, normal.z));
       texCoord = uv;
-      frontFace = face;
+      surfaceBand = face;
       float distance = 850. - worldPosition.z;
       gl_Position = vec4((worldPosition.x * 1700. + origin.x * 2. * distance) / viewport.x,
         -(worldPosition.y * 1700. + origin.y * 2. * distance) / viewport.y,
         1.0010005 * distance - 2.0010005, distance);
     }`;
   const fragmentSource = `
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
     precision mediump float;
+    #endif
     uniform sampler2D surfaceAtlas;
     uniform mediump float shadow;
-    uniform vec2 shadowCenter;
-    uniform vec2 shadowSize;
-    uniform float shadowBlur;
+    uniform mediump vec2 shadowSize;
+    uniform mediump float shadowBlur;
     uniform vec3 metalColor;
     uniform float copper;
     uniform float flash;
@@ -83,13 +91,13 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     varying vec3 worldPosition;
     varying vec3 worldNormal;
     varying vec2 texCoord;
-    varying float frontFace;
+    varying float surfaceBand;
     void main() {
       if (shadow > .5) {
-        vec2 q = abs(worldPosition.xy - shadowCenter) - shadowSize + vec2(24.);
+        vec2 q = abs(worldPosition.xy) - shadowSize + vec2(24.);
         float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - 24.;
         float alpha = .42 * (1. - smoothstep(-shadowBlur, shadowBlur, d));
-        gl_FragColor = vec4(.015, .018, .04, alpha);
+        gl_FragColor = vec4(vec3(.015, .018, .04) * alpha, alpha);
         return;
       }
       vec3 n = normalize(worldNormal);
@@ -109,11 +117,22 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       surface *= .65 + .7 * material.r;
       // The rolled edge picks up a strip of sky opposite the warm key.
       // Its darker side wall stays distinct from the brushed top.
-      if (frontFace < .5) {
+      vec3 lightColor = response > 0. ? responseColor : vec3(.22, .72, .46);
+      if (surfaceBand < .5) {
         float strip = smoothstep(.79, 1., dot(n, vec3(.48, .63, .61)));
         vec3 edgeMetal = surface * (.37 + .79 * diffuse);
         edgeMetal += vec3(1., .91, .73) * specular * .74;
         edgeMetal += vec3(.96, .85, .64) * strip * .33;
+        // A narrow polished line follows the curvature of the bevel. A
+        // reply races from the top midpoint around both sides to the base.
+        float trim = 1. - smoothstep(.08, .36, abs(surfaceBand + .74));
+        float path = .5 + (texCoord.y - .5) * (.98 - 1.26 * abs(texCoord.x - .5));
+        float chase = 1. - smoothstep(.0, .25, abs(path - responseProgress));
+        float charge = flash * .54 + copper * .22 + holdLight + powerLight
+          + response * (.32 + chase) + thoughtLight.x * .4 + thoughtLight.w;
+        vec3 trimColor = mix(lightColor, vec3(.49, .81, 1.), max(thoughtLight.x, thoughtLight.w));
+        edgeMetal += vec3(.16, .12, .055) * trim;
+        edgeMetal = mix(edgeMetal, trimColor * 1.36 + vec3(.32) * charge, min(1., charge) * trim);
         gl_FragColor = vec4(edgeMetal, 1.);
         return;
       }
@@ -132,7 +151,6 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       float pulseDistance = (abs(texCoord.x - .5) - .17 - responseProgress * .44) * 13.;
       float pulse = exp(-pulseDistance * pulseDistance);
       float energy = min(1.4, copper * .38 + flash * .65 + response * (.54 + .65 * pulse) + holdLight + powerLight);
-      vec3 lightColor = response > 0. ? responseColor : vec3(.22, .72, .46);
       float lit = min(1., luminous * energy * 2.1);
       gold = mix(gold, lightColor * 1.3, lit);
       // Keep the halo colored as the hottest part of each trace approaches white.
@@ -274,8 +292,8 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     }
     return points;
   }
-  function vertex(point: readonly number[], normal: readonly number[], front = 0) {
-    vertices.push(...point, ...normal, (point[0]! + 130) / 260, (point[1]! + 72) / 144, front);
+  function vertex(point: readonly number[], normal: readonly number[], band = 0) {
+    vertices.push(...point, ...normal, (point[0]! + 130) / 260, (point[1]! + 72) / 144, band);
   }
   const contours = rings.map(contour),
     count = contours[0]!.length;
@@ -300,12 +318,14 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
         b = contours[ring + 1]![i]!;
       const c = contours[ring + 1]![next]!,
         d = contours[ring]![next]!;
-      vertex(a.p, normal(a));
-      vertex(b.p, normal(b));
-      vertex(c.p, normal(c));
-      vertex(a.p, normal(a));
-      vertex(c.p, normal(c));
-      vertex(d.p, normal(d));
+      // Face = 1, back = 0, successive bevel and wall contours run from
+      // 0 to -4. Interpolation locates the light strip without another UV.
+      vertex(a.p, normal(a), -ring);
+      vertex(b.p, normal(b), -ring - 1);
+      vertex(c.p, normal(c), -ring - 1);
+      vertex(a.p, normal(a), -ring);
+      vertex(c.p, normal(c), -ring - 1);
+      vertex(d.p, normal(d), -ring);
     }
   }
   const solidCount = vertices.length / 9;
@@ -489,43 +509,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     if (width !== canvas.width) canvas.width = width;
     if (height > canvas.height) canvas.height = height;
   }
-  // Measure only animation ticks, in units of a 60 Hz frame. A single
-  // late frame (e.g. shader startup) should not change rendering quality.
-  let samples = 0;
-  let late = 0;
-  let motionLimit = 2;
-  let sharpenTimer = 0;
-  let lastTick = 0;
-  function animationRatio(elapsedFrames: number) {
-    const native = Math.min(window.devicePixelRatio || 1, 2);
-    // Scroll and texture updates can draw between ticks. Keep the same
-    // buffer until the animation actually settles.
-    if (!elapsedFrames) return sharpenTimer ? Math.min(native, motionLimit) : native;
-    const now = performance.now();
-    if (now - lastTick > 10_000) {
-      samples = late = 0;
-      motionLimit = 2;
-    }
-    lastTick = now;
-    if (sharpenTimer) window.clearTimeout(sharpenTimer);
-    sharpenTimer = 0;
-    if (elapsedFrames > 1.35) late++;
-    if (++samples === 8) {
-      if (late >= 4) motionLimit = Math.min(native, motionLimit) > 1 ? 1 : 0.75;
-      samples = late = 0;
-    }
-    if (motionLimit < native) {
-      sharpenTimer = window.setTimeout(() => {
-        sharpenTimer = 0;
-        draw();
-      }, 250);
-    }
-    return Math.min(native, motionLimit);
-  }
   function suspend() {
-    window.clearTimeout(sharpenTimer);
-    sharpenTimer = samples = late = 0;
-    motionLimit = 2;
     cancelRetry();
     stage.classList.remove("is-rendered");
     if (gl && resources && !gl.isContextLost()) {
@@ -578,7 +562,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     }
     draw();
   }
-  function draw(next: ButtonState = state, buttonWidth?: number, elapsedFrames = 0) {
+  function draw(next: ButtonState = state, buttonWidth?: number) {
     state = { ...next };
     if (!gl || !resources || !visible()) return;
     try {
@@ -594,20 +578,14 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
         dirtyLayers.clear();
         if (gl.getError() !== gl.NO_ERROR) throw new Error("Button atlas update failed");
       }
-      const ratio = animationRatio(elapsedFrames);
-      if (!render(gl, resources.uniforms, buttonWidth ?? button.offsetWidth, ratio))
+      if (!render(gl, resources.uniforms, buttonWidth ?? button.offsetWidth))
         throw new Error("Button frame unavailable");
       stage.classList.add("is-rendered");
     } catch {
       graphicsFailed();
     }
   }
-  function render(
-    gl: WebGLRenderingContext,
-    uniforms: Resources["uniforms"],
-    buttonWidth: number,
-    pixelRatio: number,
-  ) {
+  function render(gl: WebGLRenderingContext, uniforms: Resources["uniforms"], buttonWidth: number) {
     const root = document.documentElement;
     if (!root.clientWidth || !root.clientHeight) return false;
     const bounds = stage.getBoundingClientRect();
@@ -625,6 +603,8 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     canvas.style.height = `${scene.frame.height}px`;
     const width = scene.frame.width,
       height = scene.frame.height;
+    // A changing texel density makes the relief shimmer during tilt and recoil.
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     const pixelWidth = Math.round(width * pixelRatio),
       pixelHeight = Math.round(height * pixelRatio);
     const resized = canvas.width !== pixelWidth || canvas.height !== pixelHeight;
@@ -666,27 +646,19 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     gl.uniform1f(uniforms.letteringLight, letterPose.light);
     gl.uniform2f(uniforms.inkExtent, inkWidth, inkHeight);
     gl.uniform1f(uniforms.letteringOpacity, state.labelOpacity ?? 1);
-    gl.uniformMatrix3fv(uniforms.rotation, false, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
-    gl.uniform3f(uniforms.translation, 0, 0, 0);
-    gl.uniform1f(uniforms.scale, 1);
-    gl.uniform1f(uniforms.shadow, 1);
-    gl.uniform1f(uniforms.recession, 0);
-    gl.uniform2f(uniforms.shadowCenter, scene.shadow.x, scene.shadow.y);
-    gl.uniform2f(uniforms.shadowSize, scene.shadow.halfWidth, scene.shadow.halfHeight);
-    gl.uniform1f(uniforms.shadowBlur, scene.shadow.blur);
-    gl.enable(gl.BLEND);
-    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    // A translucent shadow is a background pass, never an occluding surface.
-    gl.depthMask(false);
-    gl.drawArrays(gl.TRIANGLES, solidCount, 6);
-    gl.depthMask(true);
-    gl.disable(gl.BLEND);
     gl.uniformMatrix3fv(uniforms.rotation, false, scene.rotation);
     gl.uniform3f(uniforms.translation, scene.x, scene.y, scene.lift);
     gl.uniform1f(uniforms.recession, scene.recession);
     gl.uniform1f(uniforms.scale, scene.scale);
-    gl.uniform1f(uniforms.shadow, 0);
     gl.drawArrays(gl.TRIANGLES, 0, solidCount);
+    // Draw the premultiplied shadow directly into uncovered samples. Depth
+    // testing rejects the area behind the metal, including at the bevel.
+    gl.uniform1f(uniforms.shadow, 1);
+    gl.uniform2f(uniforms.shadowCenter, scene.shadow.x, scene.shadow.y);
+    gl.uniform2f(uniforms.shadowSize, scene.shadow.halfWidth, scene.shadow.halfHeight);
+    gl.uniform1f(uniforms.shadowBlur, scene.shadow.blur);
+    gl.drawArrays(gl.TRIANGLES, solidCount, 6);
+    gl.uniform1f(uniforms.shadow, 0);
     return !gl.isContextLost() && (!resized || gl.getError() === gl.NO_ERROR);
   }
   canvas.addEventListener("webglcontextlost", (event) => {

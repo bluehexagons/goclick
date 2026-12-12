@@ -11,6 +11,7 @@ interface Burst {
   style: "spark" | "dust" | "chip";
   fall?: number;
   ring?: boolean;
+  glints?: boolean;
 }
 
 const gold = ["#fff0b0", "#ffca64", "#ec9560"] as const;
@@ -18,23 +19,40 @@ const mint = ["#d5fff1", "#7ee9c0", "#43b998"] as const;
 const violet = ["#f4e4ff", "#d4a7ff", "#a88aee"] as const;
 const steel = ["#d1c5ad", "#9d9489", "#817f8b"] as const;
 const bursts = {
-  press: { count: 3, reach: 21, lifetime: 155, colors: gold, style: "spark" },
-  release: { count: 7, reach: 49, lifetime: 280, colors: gold, style: "spark", fall: 12 },
-  heldRelease: { count: 5, reach: 40, lifetime: 360, colors: gold, style: "chip", fall: 28 },
-  rebound: { count: 10, reach: 65, lifetime: 355, colors: gold, style: "spark" },
+  press: { count: 6, reach: 29, lifetime: 180, colors: gold, style: "spark" },
+  release: {
+    count: 15,
+    reach: 60,
+    lifetime: 340,
+    glints: true,
+    colors: gold,
+    style: "spark",
+    fall: 12,
+  },
+  heldRelease: {
+    count: 11,
+    reach: 50,
+    lifetime: 420,
+    glints: true,
+    colors: gold,
+    style: "chip",
+    fall: 28,
+  },
+  rebound: { count: 21, reach: 78, lifetime: 425, glints: true, colors: gold, style: "spark" },
   unpowered: { count: 5, reach: 24, lifetime: 350, colors: steel, style: "dust", fall: 17 },
-  hold: { count: 3, reach: 15, lifetime: 280, colors: mint, style: "chip" },
-  thought: { count: 4, reach: 25, lifetime: 400, colors: violet, style: "chip" },
+  hold: { count: 5, reach: 21, lifetime: 340, colors: mint, style: "chip" },
+  thought: { count: 6, reach: 36, lifetime: 440, glints: true, colors: violet, style: "chip" },
   thoughtAward: {
-    count: 12,
-    reach: 49,
+    count: 24,
+    glints: true,
+    reach: 70,
     lifetime: 570,
     colors: ["#ffffff", "#aaf1ff", "#a9b9ff"],
     style: "spark",
     fall: 12,
   },
-  fast: { count: 4, reach: 22, lifetime: 190, colors: mint, style: "spark" },
-  saved: { count: 4, reach: 23, lifetime: 270, colors: ["#d3edff", "#74bfff"], style: "chip" },
+  fast: { count: 5, reach: 26, lifetime: 220, colors: mint, style: "spark" },
+  saved: { count: 6, reach: 29, lifetime: 330, colors: ["#d3edff", "#74bfff"], style: "chip" },
   slow: { count: 5, reach: 28, lifetime: 390, colors: violet, style: "chip", ring: true },
   error: {
     count: 6,
@@ -53,7 +71,7 @@ const bursts = {
     fall: 13,
     ring: true,
   },
-  boot: { count: 7, reach: 36, lifetime: 330, colors: mint, style: "spark" },
+  boot: { count: 14, reach: 47, lifetime: 430, glints: true, colors: mint, style: "spark" },
   drain: {
     count: 5,
     reach: 16,
@@ -63,9 +81,25 @@ const bursts = {
     fall: 37,
   },
   loose: { count: 5, reach: 33, lifetime: 290, colors: gold, style: "spark" },
-  unplug: { count: 10, reach: 52, lifetime: 420, colors: gold, style: "spark", fall: 24 },
+  unplug: {
+    count: 16,
+    reach: 67,
+    lifetime: 480,
+    glints: true,
+    colors: gold,
+    style: "spark",
+    fall: 24,
+  },
   dock: { count: 4, reach: 19, lifetime: 330, colors: mint, style: "chip", ring: true },
-  reconnect: { count: 8, reach: 38, lifetime: 340, colors: mint, style: "spark", ring: true },
+  reconnect: {
+    count: 12,
+    reach: 49,
+    lifetime: 430,
+    glints: true,
+    colors: mint,
+    style: "spark",
+    ring: true,
+  },
   slack: { count: 5, reach: 21, lifetime: 400, colors: steel, style: "dust", fall: 26 },
   tension: { count: 5, reach: 26, lifetime: 260, colors: steel, style: "chip" },
 } satisfies Record<string, Burst>;
@@ -82,7 +116,9 @@ interface Source extends Point {
   direction?: number;
 }
 
-const maxParticles = 64;
+// Allow several overlapping impacts. Retire stale particles if animation
+// completion callbacks are delayed during sustained rapid clicks.
+const maxParticles = 144;
 const particleFrameOffsets = [0, 0.16, 0.38, 0.68, 1];
 
 export function createButtonParticles(stage: HTMLElement) {
@@ -102,7 +138,7 @@ export function createButtonParticles(stage: HTMLElement) {
 
   function spawn(
     event: ParticleEvent,
-    style: Burst["style"] | "ring",
+    style: Burst["style"] | "ring" | "glint",
     color: string,
     from: Point,
     size: number,
@@ -127,7 +163,7 @@ export function createButtonParticles(stage: HTMLElement) {
   function emit(event: ParticleEvent, { x, y, rim, direction }: Source) {
     if (motionPreference.matches || document.hidden || !stage.clientWidth || !stage.clientHeight)
       return;
-    const { count, reach, lifetime, colors, style, ring, fall = 0 }: Burst = bursts[event];
+    const { count, reach, lifetime, colors, style, ring, glints, fall = 0 }: Burst = bursts[event];
     const limit = maxParticles - count - Number(Boolean(ring));
     while (active.size > limit) {
       const oldest = active.keys().next().value;
@@ -159,17 +195,42 @@ export function createButtonParticles(stage: HTMLElement) {
       const travelX = dx * distance;
       const travelY = dy * distance;
       const rotation = (angle * 180) / Math.PI;
+      const from = rim?.(dx, dy) ?? { x, y };
+      const color = colors[i % colors.length] ?? colors[0];
+      // Let a few hot flecks catch the light after the fast streaks pass.
+      if (glints && i % 5 === 2) {
+        const spin = Math.random() * 40 - 20;
+        const peak = 0.24 + Math.random() * 0.18;
+        const flare = (offset: number, scale: number, opacity: number) => {
+          const drift = 1 - (1 - offset) ** 3;
+          const rise = travelY * drift + fall * offset ** 2;
+          return {
+            offset,
+            opacity,
+            transform: `translate(${travelX * drift}px, ${rise}px) rotate(${spin + offset * 55}deg) scale(${scale})`,
+          };
+        };
+        spawn(
+          event,
+          "glint",
+          color,
+          from,
+          13 + Math.random() * 9,
+          [flare(0, 0.15, 0), flare(peak, 1, 1), flare(peak + 0.22, 0.58, 0.74), flare(1, 0, 0)],
+          lifetime * 1.28,
+        );
+        continue;
+      }
       const shape = style === "spark" && i % 3 === 0 ? "chip" : style;
       const turn = shape === "chip" ? (Math.random() - 0.5) * 150 : 0;
       const size = shape === "spark" ? 2.6 + Math.random() : 2.4 + Math.random() * 2;
-      const from = rim?.(dx, dy) ?? { x, y };
       const dust = shape === "dust";
       const spark = shape === "spark";
       const drop = fall + (shape === "chip" ? 10 : 0);
       spawn(
         event,
         shape,
-        colors[i % colors.length] ?? colors[0],
+        color,
         from,
         size,
         particleFrameOffsets.map((offset) => {
@@ -179,9 +240,9 @@ export function createButtonParticles(stage: HTMLElement) {
           const remaining = 1 - offset;
           const opacity = dust
             ? 0.2 * remaining + 0.3 * Math.sin(Math.PI * offset) * remaining
-            : 0.98 * (1 - offset ** 1.4) * remaining ** (spark ? 0.7 : 0.45);
+            : 0.98 * (1 - offset ** 1.4) * remaining ** (spark ? 0.45 : 0.34);
           const width = spark
-            ? 0.15 + 1.1 * remaining ** 2
+            ? 0.15 + 1.2 * remaining ** 1.5
             : dust
               ? 1 + offset * 0.32
               : 1 - offset * 0.58;

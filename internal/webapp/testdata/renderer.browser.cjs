@@ -11,6 +11,7 @@ module.exports = function checkButtonRendering() {
     throw new Error("The WebGL button must be rendered before checking pixels");
   const program = gl.getParameter(gl.CURRENT_PROGRAM);
   const scalars = [
+    "shadow",
     "copper",
     "flash",
     "response",
@@ -97,6 +98,18 @@ module.exports = function checkButtonRendering() {
       gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, output);
     };
     readFace(0, pixels);
+    // The second pass must cast a soft shadow without painting over the solid.
+    gl.uniform1f(locations.shadow, 1);
+    gl.drawArrays(gl.TRIANGLES, vertices, 6);
+    gl.uniform1f(locations.shadow, 0);
+    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, litPixels);
+    let shadowPixels = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] === 255 && (litPixels[i] !== pixels[i] || litPixels[i + 3] !== 255))
+        throw new Error("The shadow covered the metal");
+      if (pixels[i + 3] === 0 && litPixels[i + 3] > 0 && litPixels[i + 3] < 110) shadowPixels++;
+    }
+    if (shadowPixels < 100) throw new Error("Expected a soft contact shadow");
     // Shade the whole face as a reference, including the area outside the
     // measured glyph bounds. Cropping must preserve bevels and extrusion.
     gl.uniform2f(locations.inkExtent, 1, 1);
