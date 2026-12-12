@@ -11,9 +11,9 @@ import {
   powerDrainDuration,
   powerDrainLighting,
   projectButtonLettering,
-  projectButtonPoint,
   projectButtonPose,
   projectButtonPower,
+  projectButtonRim,
   reducedThoughtAwardDuration,
   thoughtAwardDuration,
   thoughtAwardLighting,
@@ -200,8 +200,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     particles.emit(event, {
       x: current.x,
       y: current.y,
-      rim: (x, y) =>
-        projectButtonPoint(pose, x * 127 * pose.scale, y * 70 * pose.scale, 18 - pose.recession),
+      rim: (dx, dy) => projectButtonRim(pose, dx, dy),
       direction,
     });
   }
@@ -303,6 +302,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     const powered = !outletTripped && plugState !== "unplugged";
     if ((current.powered !== false) === powered) return false;
     current.powered = powered;
+    stage.classList.toggle("is-unpowered", !powered);
     clickSound.setPowered(powered);
     if (powered) {
       drainStartedAt = null;

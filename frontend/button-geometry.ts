@@ -48,6 +48,28 @@ export function projectButtonPoint(
   };
 }
 
+// Intersect a unit direction with the straight walls or a rounded corner
+// of the 260 × 144 solid, at the outer lip of its front bevel.
+export function projectButtonRim(
+  pose: ReturnType<typeof projectButtonPose>,
+  dx: number,
+  dy: number,
+) {
+  const x = Math.abs(dx),
+    y = Math.abs(dy);
+  let distance = Math.min(130 / x, 72 / y);
+  if (distance * x > 102 && distance * y > 44) {
+    const offset = 102 * y - 44 * x;
+    distance = 102 * x + 44 * y + Math.sqrt(Math.max(0, 28 ** 2 - offset ** 2));
+  }
+  return projectButtonPoint(
+    pose,
+    dx * distance * pose.scale,
+    dy * distance * pose.scale,
+    12 - pose.recession,
+  );
+}
+
 export const holdDuration = 10_000;
 export const holdBeat = 2_000;
 
@@ -352,7 +374,7 @@ export function projectButtonScene(
     y: centerY + (centerY + 350) * projection,
     halfWidth: 126 * scale * (1 - Math.abs(sy) * 0.15),
     halfHeight: 70 * scale * (1 - Math.abs(sx) * 0.15),
-    blur: 8 + clearance * 0.18,
+    blur: 9 + clearance * 0.26,
   };
   const groundScale = 850 / 892;
   let left = (shadow.x - shadow.halfWidth - shadow.blur) * groundScale;

@@ -7,6 +7,31 @@ const idle = { x: 0, y: 0, rx: 0, ry: 0, press: 0, pop: 0 };
 const stage = { left: 300, top: 200, width: 680, height: 290 };
 const viewport = { width: 1600, height: 1000 };
 
+test("rim sparks originate on the projected straight edges and rounded corners", () => {
+  const { projectButtonRim, projectButtonPoint } = frontend({}).load("button-geometry");
+  for (const state of [idle, { ...idle, rx: 13, ry: -18, press: 1, x: 90, y: -20 }]) {
+    const pose = project(state, 420, stage, viewport);
+    const diagonal = 28 * Math.SQRT1_2;
+    for (const [x, y] of [
+      [130, 0],
+      [0, -72],
+      [-130, 30],
+      [102, 72],
+      [-102 - diagonal, -44 - diagonal],
+    ]) {
+      const length = Math.hypot(x, y);
+      const point = projectButtonRim(pose, x / length, y / length);
+      const expected = projectButtonPoint(
+        pose,
+        x * pose.scale,
+        y * pose.scale,
+        12 - pose.recession,
+      );
+      assert.ok(Math.hypot(point.x - expected.x, point.y - expected.y) < 0.001);
+    }
+  }
+});
+
 test("the wall outlet stays fixed while the cable follows the button's rear attachment", () => {
   const { projectButtonPower } = frontend({}).load("button-geometry");
   const rest = projectButtonPower(idle, 420);

@@ -65,6 +65,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     uniform vec2 shadowCenter;
     uniform vec2 shadowSize;
     uniform float shadowBlur;
+    uniform vec3 metalColor;
     uniform float copper;
     uniform float flash;
     uniform float response;
@@ -87,7 +88,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       if (shadow > .5) {
         vec2 q = abs(worldPosition.xy - shadowCenter) - shadowSize + vec2(24.);
         float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - 24.;
-        float alpha = .24 * (1. - smoothstep(-shadowBlur, shadowBlur, d));
+        float alpha = .42 * (1. - smoothstep(-shadowBlur, shadowBlur, d));
         gl_FragColor = vec4(.015, .018, .04, alpha);
         return;
       }
@@ -97,40 +98,51 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       vec3 light = normalize(vec3(-.28, -.35, .5) - worldPosition * .001);
       vec3 view = normalize(vec3(0., 0., .85) - worldPosition * .001);
       float diffuse = max(dot(n, light), 0.);
-      float specular = pow(max(dot(n, normalize(light + view)), 0.), 64.);
+      vec3 halfway = normalize(light + view);
+      float specular = pow(max(dot(n, halfway), 0.), 64.);
       // A full-surface albedo and a separate authored emission mask share one
       // atlas with the lettering. Both are independent of the press material.
       vec4 material = texture2D(surfaceAtlas, vec2(texCoord.x, texCoord.y / ${ATLAS_LAYERS}.));
-      float luminous = texture2D(surfaceAtlas, vec2(texCoord.x, (texCoord.y + 1.) / ${ATLAS_LAYERS}.)).a;
       vec3 copperMetal = vec3(.78, .36, .20);
       vec3 patina = vec3(.12, .26, .18);
-      vec3 surface = mix(vec3(1., .77, .25), copperMetal, copper);
+      vec3 surface = mix(metalColor, copperMetal, copper);
       surface *= .65 + .7 * material.r;
-      vec3 gold = surface * (.52 + .70 * diffuse);
+      // The rolled edge picks up a strip of sky opposite the warm key.
+      // Its darker side wall stays distinct from the brushed top.
+      if (frontFace < .5) {
+        float strip = smoothstep(.79, 1., dot(n, vec3(.48, .63, .61)));
+        vec3 edgeMetal = surface * (.37 + .79 * diffuse);
+        edgeMetal += vec3(1., .91, .73) * specular * .74;
+        edgeMetal += vec3(.96, .85, .64) * strip * .33;
+        gl_FragColor = vec4(edgeMetal, 1.);
+        return;
+      }
+      vec3 gold = surface * (.46 + .74 * diffuse);
       vec3 reflected = reflect(-view, n);
       // GLSL pow is undefined for negative bases, even with exponent 2.
-      float bandDistance = (reflected.y + reflected.x * .45 + .05) * 24.;
+      float bandDistance = (reflected.y + reflected.x * .45 + .05) * 16.;
       float band = exp(-bandDistance * bandDistance);
-      float glint = pow(max(dot(n, normalize(light + view)), 0.), 100.);
-      gold += vec3(1., .92, .79) * (specular * .38 + copper * (band * .38 + glint * .7));
+      gold += vec3(1., .92, .79) * (specular * (.42 + .42 * copper) + band * (.09 + .19 * copper));
+      float luminous = texture2D(surfaceAtlas, vec2(texCoord.x, (texCoord.y + 1.) / ${ATLAS_LAYERS}.)).a;
       float restingShade = (1. - readyLight) * (1. - copper);
       // Shade the existing recesses without replacing their material detail.
-      gold *= 1. - .17 * luminous * restingShade * frontFace;
+      gold *= 1. - .17 * luminous * restingShade;
       // Etched channels glow locally; the metal receives no blanket color wash.
-      float pulseDistance = (texCoord.x - responseProgress) * 5.;
-      float pulse = .8 + .2 * exp(-pulseDistance * pulseDistance);
-      float energy = min(1.4, copper * .38 + flash * .65 + response * .8 * pulse + holdLight + powerLight);
+      // Let the response travel from the inner terminals out to the rim.
+      float pulseDistance = (abs(texCoord.x - .5) - .17 - responseProgress * .44) * 13.;
+      float pulse = exp(-pulseDistance * pulseDistance);
+      float energy = min(1.4, copper * .38 + flash * .65 + response * (.54 + .65 * pulse) + holdLight + powerLight);
       vec3 lightColor = response > 0. ? responseColor : vec3(.22, .72, .46);
-      float lit = clamp(luminous * energy * 1.8, 0., 1.) * frontFace;
+      float lit = min(1., luminous * energy * 2.1);
       gold = mix(gold, lightColor * 1.3, lit);
-      gold += lightColor * luminous * energy * .2 * frontFace;
+      // Keep the halo colored as the hottest part of each trace approaches white.
+      gold += vec3(.58, .64, .69) * lit * lit * min(1., energy) * .64;
       if (thoughtLight.x > 0. || thoughtLight.y > 0. || thoughtLight.w > 0.) {
         float distanceToWave = abs(length((texCoord - .5) * 2.) - thoughtLight.z);
         float thoughtWave = thoughtLight.y * max(0., 1. - distanceToWave / ${thoughtWaveWidth});
-        float thoughtMix = luminous * frontFace;
-        gold = mix(gold, vec3(.58, .56, 1.), thoughtLight.x * .72 * thoughtMix);
-        gold = mix(gold, vec3(.75, .92, 1.), max(thoughtWave, thoughtLight.w * .6) * thoughtMix);
-        float inlays = texture2D(surfaceAtlas, vec2(texCoord.x, (texCoord.y + 3.) / ${ATLAS_LAYERS}. )).a * frontFace;
+        gold = mix(gold, vec3(.58, .56, 1.), thoughtLight.x * .72 * luminous);
+        gold = mix(gold, vec3(.75, .92, 1.), max(thoughtWave, thoughtLight.w * .6) * luminous);
+        float inlays = texture2D(surfaceAtlas, vec2(texCoord.x, (texCoord.y + 3.) / ${ATLAS_LAYERS}. )).a;
         gold = mix(gold, vec3(.29, .61, 1.12), thoughtLight.x * inlays);
         gold = mix(gold, vec3(.85, 1.05, 1.14), max(thoughtWave, thoughtLight.w) * inlays);
       }
@@ -138,7 +150,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       // Move the inscription inside the face, independently of the solid.
       vec2 labelUV = (texCoord - vec2(.5, .5 + letteringPose.z)) / letteringPose.xy + .5;
       // Outside the glyphs even the bevel and extrusion are transparent.
-      if (frontFace == 0. || any(greaterThan(abs(labelUV - .5), inkExtent))) {
+      if (any(greaterThan(abs(labelUV - .5), inkExtent))) {
         gl_FragColor = vec4(gold, 1.);
         return;
       }
@@ -154,7 +166,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       float extrusion = texture2D(surfaceAtlas, textCoord - vec2(4. / ${ATLAS_WIDTH}., 4. / ${ATLAS_HEIGHT}.)).a;
       vec3 bevelNormal = normalize(n + vec3((left - right) * 1.8, (above - below) * 1.8, 0.));
       float bevelLight = max(dot(bevelNormal, light), 0.);
-      float bevelGlint = pow(max(dot(bevelNormal, normalize(light + view)), 0.), 24.);
+      float bevelGlint = pow(max(dot(bevelNormal, halfway), 0.), 24.);
       vec3 inscription = mix(surface * vec3(.36, .30, .22), patina * .62, copper);
       inscription *= .55 + .65 * bevelLight;
       inscription += vec3(.95, .75, .35) * bevelGlint * .32;
@@ -169,14 +181,14 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       vec3 emissionColor = mix(vec3(1., .95, .72), mix(vec3(1.), lightColor, .3), min(response, 1.));
       inscription = mix(inscription, emissionColor * (.83 + .17 * bevelLight), letteringLight);
       float rim = max(max(left, right), max(above, below)) * (1. - text.a);
-      gold = mix(gold, vec3(.14, .085, .025), extrusion * (1. - text.a) * .9 * frontFace);
-      gold = mix(gold, vec3(.32, .21, .07), rim * .65 * frontFace);
-      gold += emissionColor * rim * letteringLight * .22 * frontFace;
-      gold = mix(gold, inscription, text.a * frontFace);
+      gold = mix(gold, vec3(.14, .085, .025), extrusion * (1. - text.a) * .9);
+      gold = mix(gold, vec3(.32, .21, .07), rim * .65);
+      gold += emissionColor * rim * letteringLight * .22;
+      gold = mix(gold, inscription, text.a);
       // Upper-left edge catches light, with a darker lower-right shoulder.
       float edge = (below - above + right - left) * .5;
-      gold += vec3(.95, .77, .39) * max(edge, 0.) * .42 * text.a * frontFace;
-      gold -= vec3(.12, .09, .035) * max(-edge, 0.) * text.a * frontFace;
+      gold += vec3(.95, .77, .39) * max(edge, 0.) * .42 * text.a;
+      gold -= vec3(.12, .09, .035) * max(-edge, 0.) * text.a;
       gold = mix(bareFace, gold, letteringOpacity);
       gl_FragColor = vec4(gold, 1.);
     }`;
@@ -207,6 +219,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     "shadowSize",
     "shadowBlur",
     "surfaceAtlas",
+    "metalColor",
     "copper",
     "flash",
     "response",
@@ -233,7 +246,10 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
 
   const vertices: number[] = [];
   const rings = [
+    // Quarter-circle from the face to the wall, with shared normals across
+    // the two arcs. Preserve the original outer dimensions and press depth.
     { inset: 6, z: 18 },
+    { inset: 6 - 6 * Math.SQRT1_2, z: 12 + 6 * Math.SQRT1_2 },
     { inset: 0, z: 12 },
     { inset: 0, z: -12 },
     { inset: 4, z: -16 },
@@ -269,17 +285,17 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     vertex(contours[0]![i]!.p, [0, 0, 1], 1);
     vertex(contours[0]![next]!.p, [0, 0, 1], 1);
     vertex([0, 0, -16], [0, 0, -1]);
-    vertex(contours[3]![next]!.p, [0, 0, -1]);
-    vertex(contours[3]![i]!.p, [0, 0, -1]);
+    vertex(contours.at(-1)![next]!.p, [0, 0, -1]);
+    vertex(contours.at(-1)![i]!.p, [0, 0, -1]);
     for (let ring = 0; ring < rings.length - 1; ring++) {
-      const dz = rings[ring]!.z - rings[ring + 1]!.z;
-      const bevel = rings[ring]!.inset - rings[ring + 1]!.inset;
-      const length = Math.hypot(dz, bevel);
-      const normal = (point: Point) => [
-        (point.n[0] * dz) / length,
-        (point.n[1] * dz) / length,
-        bevel / length,
-      ];
+      function normal(point: Point) {
+        if (ring < 2) {
+          const z = (point.p[2] - 12) / 6;
+          const side = Math.sqrt(Math.max(0, 1 - z * z));
+          return [point.n[0] * side, point.n[1] * side, z];
+        }
+        return [point.n[0], point.n[1], ring === 2 ? 0 : -1];
+      }
       const a = contours[ring]![i]!,
         b = contours[ring + 1]![i]!;
       const c = contours[ring + 1]![next]!,
@@ -620,6 +636,9 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniform2f(uniforms.viewport, width, height);
     gl.uniform2f(uniforms.origin, scene.originX, scene.originY);
+    // A disconnected button keeps its metal finish but loses the warm backlight.
+    if (state.powered === false) gl.uniform3f(uniforms.metalColor, 0.76, 0.65, 0.45);
+    else gl.uniform3f(uniforms.metalColor, 1, 0.76, 0.23);
     gl.uniform1f(uniforms.copper, Math.max(0, Math.min(1, state.copper)));
     gl.uniform1f(uniforms.flash, state.flash || 0);
     gl.uniform1f(uniforms.response, state.response || 0);

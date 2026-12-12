@@ -1100,8 +1100,15 @@ select:focus,
     color-mix(in srgb, #ffca44, #efb78c calc(var(--copper, 0) * 100%))
   );
   box-shadow:
-    inset 0 2px 4px rgb(255 241 220 / calc(var(--copper, 0) * 0.73)),
+    0 calc(6px - 4px * var(--press, 0)) 0
+      color-mix(in srgb, #986018, #853917 calc(var(--copper, 0) * 100%)),
+    4px calc(16px - 8px * var(--press, 0)) 20px #06081080,
+    inset 0 2px 3px #fff8c88a,
+    inset 0 -3px 4px #57290350,
     inset 0 -1px 2px rgb(67 45 13 / calc(var(--copper, 0) * 0.3));
+}
+.button-stage.is-unpowered:not(.is-rendered) .click-button {
+  background: linear-gradient(145deg, #ebd9ad, #ad8e5f);
 }
 .button-stage:not(.is-rendered) .click-button::before {
   content: "";
@@ -1256,11 +1263,14 @@ select:focus,
   box-shadow: 0 0 3px var(--particle-color);
 }
 .button-particle[data-shape="spark"] {
-  width: calc(var(--particle-size) * 3.6);
-  height: calc(var(--particle-size) * 0.58);
+  width: calc(var(--particle-size) * 4.8);
+  height: calc(var(--particle-size) * 0.7);
+  background: linear-gradient(90deg, transparent, var(--particle-color) 55%, white 92%);
+  box-shadow: 2px 0 5px -1px var(--particle-color);
   border-radius: 99px;
 }
 .button-particle[data-shape="chip"] {
+  background: linear-gradient(135deg, white, var(--particle-color) 42%);
   border-radius: 1px;
 }
 .button-particle[data-shape="dust"] {
@@ -1724,7 +1734,11 @@ footer a {
   color: #ffe3a0;
   opacity: 0.85;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 3px #0008;
+  /* Give centered clicks enough room to clear the raised lettering. */
+  translate: 0 clamp(-32px, -3vw, -18px);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2px #101622da;
+  text-shadow: 0 2px 3px #111722bb;
   transform: translate(-50%, -115%);
   white-space: nowrap;
 }
@@ -1735,6 +1749,7 @@ footer a {
   letter-spacing: -0.04em;
 }
 .click-bonus small {
+  -webkit-text-stroke: 0;
   font: 9px/1.5 var(--mono);
   letter-spacing: 0;
   opacity: 0.8;
@@ -1747,6 +1762,9 @@ footer a {
 }
 .click-bonus[data-state="fast"] {
   color: var(--teal);
+}
+.click-bonus[data-state="slow"] {
+  color: #c9acff;
 }
 .click-bonus[data-state="error"] {
   color: var(--danger);

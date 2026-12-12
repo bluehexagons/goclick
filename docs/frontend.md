@@ -52,7 +52,8 @@ first to 1 on high-density displays and then to 0.75 if needed. The CSS size
 and hit area stay fixed. The button returns to full detail 250 ms after motion
 stops and retries full-resolution animation after ten seconds of inactivity.
 
-The engraved tracks and raised lettering are slightly shaded at rest. Mouse
+The front bevel rolls into the side wall with a continuous highlight. The
+engraved tracks and raised lettering are slightly shaded at rest. Mouse
 hover or keyboard focus eases that shading away to reveal the original finish.
 Reduced motion changes the shading immediately.
 When the label changes language, the new lettering appears immediately and
@@ -164,8 +165,9 @@ and orange during a cooldown. Etched channels and lettering use the same
 response colors. The Ping readout retains its last successful timing while the
 status dot indicates pending requests or an error. Local play labels simulated
 timings explicitly.
-Small rim sparks mark compression, and the rebound throws them farther.
-Sparks taper as they lose speed, while heavier chips arc downward. A saved
+Rim sparks start on the projected bevel and follow the tilt and compression
+of the button. Rebound throws them farther. The bright tips trail off as
+sparks slow and turn under gravity. Heavier chips tumble as they fall. A saved
 +1 moves a few pixels and fades in place. Save failures stay at the impact point.
 Fast saves give a short flash while slower replies build and fade more slowly.
 The boot sequence sheds sparks on its final tone, and loss of power leaves
@@ -186,8 +188,9 @@ Repeated long pulls in different directions loosen the game button’s plug.
 The plug rocks loose and leans toward the button, and the cord stays attached
 to its grommet. Further long pulls snap it free. The plug trails the moving
 button and settles beneath the cord’s attachment point after a short swing.
-The button’s lights flicker and fade as it loses power. Its first appearance
-and each return of power run a short light sequence timed to the boot tones.
+The button’s lights flicker and fade as it loses power, leaving a muted brass
+finish. Its first appearance and each return of power run a short light
+sequence timed to the boot tones.
 TEST, RESET, and the plug movements have their own mechanical sounds under the
 same sound setting. A tap on the dangling plug toggles cord slack. A tap over
 either socket reconnects it. Reduced motion applies the final pose and light
@@ -202,7 +205,8 @@ The button uses three editable SVGs:
   neutral metal grain, irregular wear patches, clustered grit, horizontal
   brushing, small pits/scuffs, a machined rim, and engraved channels.
 - [`button-glow.svg`](../internal/webapp/web/button-glow.svg) masks the ordinary
-  light channels.
+  light channels, including their soft halos. Save pulses travel outward from
+  the inner terminals.
 - [`button-thought.svg`](../internal/webapp/web/button-thought.svg) masks the
   translation inlays so a normal press leaves them dark.
 

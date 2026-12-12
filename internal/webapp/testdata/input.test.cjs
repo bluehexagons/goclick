@@ -1371,6 +1371,7 @@ test("the outlet's test and reset cycle power without scoring a click", () => {
   h.outletControl.fire("click", { ...tap, detail: 1 });
   assert.equal(h.outletControl.attributes.get("aria-pressed"), "true");
   assert.equal(h.outletControl.dataset.press, "test");
+  assert.equal(h.stage.classes.has("is-unpowered"), true);
   assert.equal(h.rig.props.get("--glow-intensity"), "0.000");
   assert.equal(h.clicks.length, 0);
   h.pointer("pointerup", 1);
@@ -1382,6 +1383,7 @@ test("the outlet's test and reset cycle power without scoring a click", () => {
   h.outletControl.click();
   assert.equal(h.outletControl.attributes.get("aria-pressed"), "false");
   assert.equal(h.outletControl.dataset.press, "reset");
+  assert.equal(h.stage.classes.has("is-unpowered"), false);
   assert.equal(h.hardwareSounds.at(-1).kind, "reset");
   assert.ok(h.hardwareSounds.at(-1).bootDelay > 0);
   assert.equal(h.clicks.length, 2);

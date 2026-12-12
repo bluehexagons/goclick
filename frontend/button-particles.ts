@@ -18,10 +18,10 @@ const mint = ["#d5fff1", "#7ee9c0", "#43b998"] as const;
 const violet = ["#f4e4ff", "#d4a7ff", "#a88aee"] as const;
 const steel = ["#d1c5ad", "#9d9489", "#817f8b"] as const;
 const bursts = {
-  press: { count: 3, reach: 12, lifetime: 135, colors: gold, style: "spark" },
-  release: { count: 7, reach: 36, lifetime: 230, colors: gold, style: "spark", fall: 12 },
-  heldRelease: { count: 5, reach: 25, lifetime: 320, colors: gold, style: "chip", fall: 28 },
-  rebound: { count: 10, reach: 55, lifetime: 325, colors: gold, style: "spark" },
+  press: { count: 3, reach: 21, lifetime: 155, colors: gold, style: "spark" },
+  release: { count: 7, reach: 49, lifetime: 280, colors: gold, style: "spark", fall: 12 },
+  heldRelease: { count: 5, reach: 40, lifetime: 360, colors: gold, style: "chip", fall: 28 },
+  rebound: { count: 10, reach: 65, lifetime: 355, colors: gold, style: "spark" },
   unpowered: { count: 5, reach: 24, lifetime: 350, colors: steel, style: "dust", fall: 17 },
   hold: { count: 3, reach: 15, lifetime: 280, colors: mint, style: "chip" },
   thought: { count: 4, reach: 25, lifetime: 400, colors: violet, style: "chip" },
@@ -162,8 +162,7 @@ export function createButtonParticles(stage: HTMLElement) {
       const shape = style === "spark" && i % 3 === 0 ? "chip" : style;
       const turn = shape === "chip" ? (Math.random() - 0.5) * 150 : 0;
       const size = shape === "spark" ? 2.6 + Math.random() : 2.4 + Math.random() * 2;
-      // Follow the rounded rectangle of the button's rim.
-      const from = rim?.(Math.cbrt(dx), Math.cbrt(dy)) ?? { x, y };
+      const from = rim?.(dx, dy) ?? { x, y };
       const dust = shape === "dust";
       const spark = shape === "spark";
       const drop = fall + (shape === "chip" ? 10 : 0);
@@ -180,17 +179,23 @@ export function createButtonParticles(stage: HTMLElement) {
           const remaining = 1 - offset;
           const opacity = dust
             ? 0.2 * remaining + 0.3 * Math.sin(Math.PI * offset) * remaining
-            : 0.95 * remaining ** (spark ? 2.35 : 1.5);
+            : 0.98 * (1 - offset ** 1.4) * remaining ** (spark ? 0.7 : 0.45);
           const width = spark
-            ? 0.25 + 0.9 * remaining ** 2
+            ? 0.15 + 1.1 * remaining ** 2
             : dust
               ? 1 + offset * 0.32
               : 1 - offset * 0.58;
+          // As each spark slows, its trail follows the tangent of the falling arc.
+          const speed = distance * 4 * remaining ** 3;
+          const gravity = 2 * drop * offset;
+          const bend = spark
+            ? (Math.atan2(dx * gravity, speed + dy * gravity) * 180) / Math.PI
+            : turn * drift;
           const height = spark ? 0.52 + 0.48 * remaining : width;
           return {
             offset,
             opacity,
-            transform: `translate(${travelX * drift}px, ${rise}px) rotate(${rotation + turn * drift}deg) scale(${width}, ${height})`,
+            transform: `translate(${travelX * drift}px, ${rise}px) rotate(${rotation + bend}deg) scale(${width}, ${height})`,
           };
         }),
         lifetime * (0.82 + Math.random() * 0.32),
