@@ -39,7 +39,10 @@ function harness(reducedMotion = true, withPower = false, withReadout = false) {
     offsetWidth = 260;
     offsetHeight = 144;
     style = { setProperty: (key, value) => this.props.set(key, value) };
-    classList = { toggle: (name, on) => (on ? this.classes.add(name) : this.classes.delete(name)) };
+    classList = {
+      contains: (name) => this.classes.has(name),
+      toggle: (name, on) => (on ? this.classes.add(name) : this.classes.delete(name)),
+    };
     addEventListener(name, callback) {
       if (!this.events.has(name)) this.events.set(name, []);
       this.events.get(name).push(callback);
@@ -176,6 +179,7 @@ function harness(reducedMotion = true, withPower = false, withReadout = false) {
   const sounds = [];
   const hardwareSounds = [];
   const graphics = [];
+  const draws = [];
   let powered = true;
   let soundCancellations = 0;
   const runtime = frontend(
@@ -210,7 +214,9 @@ function harness(reducedMotion = true, withPower = false, withReadout = false) {
     {
       "button-3d": {
         createButtonRenderer: () => ({
-          draw() {},
+          draw(state) {
+            draws.push({ ...state });
+          },
           resume: () => graphics.push("resume"),
           suspend: () => graphics.push("suspend"),
         }),
@@ -252,6 +258,7 @@ function harness(reducedMotion = true, withPower = false, withReadout = false) {
     rig,
     document,
     graphics,
+    draws,
     readout,
     controller,
     power,
@@ -1251,6 +1258,24 @@ test("continued pulls unplug the button, darkening it without disabling clicks",
   assert.equal(h.clicks.length, 1);
   assert.equal(h.sounds.length, before);
   assert.equal(h.power.dataset.plug, "unplugged");
+});
+
+test("WebGL combines a tap and save response into one draw without delaying scoring", () => {
+  const h = harness(false);
+  h.resizeStage();
+  h.frame(0);
+  h.stage.classes.add("is-rendered");
+  h.draws.length = 0;
+  h.pointer("pointerdown", 1);
+  h.pointer("pointerup", 1);
+  h.controller.respond("pending");
+  h.controller.respond("fast");
+  assert.equal(h.clicks.length, 1);
+  assert.equal(h.draws.length, 0);
+  h.frame(16);
+  assert.equal(h.draws.length, 1);
+  assert.ok(h.draws[0].copper > 0);
+  assert.ok(h.draws[0].response > 0);
 });
 
 test("graphics retry when a view opens or the tab returns to the foreground", () => {

@@ -3,7 +3,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { frontend } = require("./frontend.cjs");
 
-function renderer(failure) {
+function renderer(failure, devicePixelRatio = 1) {
   const allocated = new Set(),
     deleted = new Set(),
     events = new Map(),
@@ -110,10 +110,12 @@ function renderer(failure) {
     documentElement: { clientWidth: 800, clientHeight: 700 },
     createElement: () => atlas,
   };
+  let now = 0;
   const runtime = frontend({
+    performance: { now: () => now },
     document,
     window: {
-      devicePixelRatio: 1,
+      devicePixelRatio,
       addEventListener() {},
       setTimeout(callback) {
         timers.set(++timerId, callback);
@@ -135,6 +137,9 @@ function renderer(failure) {
     atlas,
     document,
     viewports,
+    advance(ms) {
+      now += ms;
+    },
     images,
     paintedImages,
     lettering,
@@ -404,4 +409,36 @@ test("a 2D context lost while painting cannot replace the current label with a b
   assert.equal(h.paintedText.at(-1).text, h.lettering.textContent);
   assert.equal(h.uploads.length, 4);
   assert.equal(h.classes.has("is-rendered"), true);
+});
+
+test("only sustained missed frames reduce motion resolution and the settled button sharpens", () => {
+  const h = renderer(undefined, 2);
+  const width = h.canvas.width;
+  const cssWidth = h.canvas.style.width;
+  const tick = (elapsed) => h.view.draw(undefined, undefined, elapsed);
+  tick(2);
+  for (let i = 0; i < 7; i++) tick(1);
+  assert.equal(h.canvas.width, width);
+  assert.equal(h.timers.size, 0);
+  for (let i = 0; i < 8; i++) tick(2);
+  assert.equal(h.canvas.width, width / 2);
+  h.view.draw();
+  assert.equal(h.canvas.width, width / 2, "intermediate updates reuse the motion buffer");
+  for (let i = 0; i < 8; i++) tick(2);
+  assert.equal(h.canvas.width, Math.round(width * 0.375));
+  assert.equal(h.canvas.style.width, cssWidth);
+  assert.equal(h.timers.size, 1);
+  h.retry();
+  assert.equal(h.canvas.width, width);
+  assert.equal(h.timers.size, 0);
+  h.advance(11000);
+  tick(1);
+  assert.equal(h.canvas.width, width, "recheck full quality after a break");
+  for (let i = 0; i < 8; i++) tick(2);
+  assert.equal(h.timers.size, 1);
+  h.view.suspend();
+  assert.equal(h.timers.size, 0);
+  h.view.resume();
+  tick(1);
+  assert.equal(h.canvas.width, width);
 });

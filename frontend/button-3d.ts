@@ -78,6 +78,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     uniform vec2 letteringAccent;
     uniform float letteringLight;
     uniform float letteringOpacity;
+    uniform vec2 inkExtent;
     varying vec3 worldPosition;
     varying vec3 worldNormal;
     varying vec2 texCoord;
@@ -123,17 +124,24 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
       float lit = clamp(luminous * energy * 1.8, 0., 1.) * frontFace;
       gold = mix(gold, lightColor * 1.3, lit);
       gold += lightColor * luminous * energy * .2 * frontFace;
-      float distanceToWave = abs(length((texCoord - .5) * 2.) - thoughtLight.z);
-      float thoughtWave = thoughtLight.y * max(0., 1. - distanceToWave / ${thoughtWaveWidth});
-      float thoughtMix = luminous * frontFace;
-      gold = mix(gold, vec3(.58, .56, 1.), thoughtLight.x * .72 * thoughtMix);
-      gold = mix(gold, vec3(.75, .92, 1.), max(thoughtWave, thoughtLight.w * .6) * thoughtMix);
-      float inlays = texture2D(surfaceAtlas, vec2(texCoord.x, (texCoord.y + 3.) / ${ATLAS_LAYERS}. )).a * frontFace;
-      gold = mix(gold, vec3(.29, .61, 1.12), thoughtLight.x * inlays);
-      gold = mix(gold, vec3(.85, 1.05, 1.14), max(thoughtWave, thoughtLight.w) * inlays);
+      if (thoughtLight.x > 0. || thoughtLight.y > 0. || thoughtLight.w > 0.) {
+        float distanceToWave = abs(length((texCoord - .5) * 2.) - thoughtLight.z);
+        float thoughtWave = thoughtLight.y * max(0., 1. - distanceToWave / ${thoughtWaveWidth});
+        float thoughtMix = luminous * frontFace;
+        gold = mix(gold, vec3(.58, .56, 1.), thoughtLight.x * .72 * thoughtMix);
+        gold = mix(gold, vec3(.75, .92, 1.), max(thoughtWave, thoughtLight.w * .6) * thoughtMix);
+        float inlays = texture2D(surfaceAtlas, vec2(texCoord.x, (texCoord.y + 3.) / ${ATLAS_LAYERS}. )).a * frontFace;
+        gold = mix(gold, vec3(.29, .61, 1.12), thoughtLight.x * inlays);
+        gold = mix(gold, vec3(.85, 1.05, 1.14), max(thoughtWave, thoughtLight.w) * inlays);
+      }
       vec3 bareFace = gold;
       // Move the inscription inside the face, independently of the solid.
       vec2 labelUV = (texCoord - vec2(.5, .5 + letteringPose.z)) / letteringPose.xy + .5;
+      // Outside the glyphs even the bevel and extrusion are transparent.
+      if (frontFace == 0. || any(greaterThan(abs(labelUV - .5), inkExtent))) {
+        gl_FragColor = vec4(gold, 1.);
+        return;
+      }
       labelUV = clamp(labelUV, vec2(0.), vec2(1.));
       vec2 textCoord = vec2(labelUV.x, (labelUV.y + ${LETTERING_LAYER}.) / ${ATLAS_LAYERS}.);
       vec4 text = texture2D(surfaceAtlas, textCoord);
@@ -212,6 +220,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     "letteringAccent",
     "letteringLight",
     "letteringOpacity",
+    "inkExtent",
   ] as const;
   type Resources = {
     program: WebGLProgram;
@@ -300,6 +309,8 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
   const dirtyLayers = new Set<number>();
   const lettering = required(".button-label", button);
   let paintedText = "";
+  let inkWidth = 1,
+    inkHeight = 1;
   let paintedDirection: CanvasDirection = "ltr";
   function layerCanvasLost() {
     return layerContext?.isContextLost?.() ?? false;
@@ -309,13 +320,22 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     paintedDirection = lettering.dir === "rtl" ? "rtl" : "ltr";
     context.direction = paintedDirection;
     context.font = `700 ${LABEL_FONT_SIZE}px system-ui, sans-serif`;
-    const width = context.measureText(paintedText).width;
-    // Keep long translations inside the flat face rather than the bevel.
-    if (width > LABEL_MAX_WIDTH)
-      context.font = `700 ${(LABEL_FONT_SIZE * LABEL_MAX_WIDTH) / width}px system-ui, sans-serif`;
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillStyle = "#fff";
+    let metrics = context.measureText(paintedText);
+    // Keep long translations inside the flat face rather than the bevel.
+    if (metrics.width > LABEL_MAX_WIDTH) {
+      context.font = `700 ${(LABEL_FONT_SIZE * LABEL_MAX_WIDTH) / metrics.width}px system-ui, sans-serif`;
+      metrics = context.measureText(paintedText);
+    }
+    // Pad the actual ink for the four-texel extrusion, filtering and rounding.
+    inkWidth =
+      (Math.max(metrics.actualBoundingBoxLeft, metrics.actualBoundingBoxRight) + 8) / ATLAS_WIDTH ||
+      1;
+    inkHeight =
+      (Math.max(metrics.actualBoundingBoxAscent, metrics.actualBoundingBoxDescent) + 14) /
+        LAYER_HEIGHT || 1;
     context.fillText(paintedText, ATLAS_WIDTH / 2, LAYER_HEIGHT / 2 + 6);
   }
   function uploadLayer(gl: WebGLRenderingContext, layer: number) {
@@ -453,7 +473,43 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     if (width !== canvas.width) canvas.width = width;
     if (height > canvas.height) canvas.height = height;
   }
+  // Measure only animation ticks, in units of a 60 Hz frame. A single
+  // late frame (e.g. shader startup) should not change rendering quality.
+  let samples = 0;
+  let late = 0;
+  let motionLimit = 2;
+  let sharpenTimer = 0;
+  let lastTick = 0;
+  function animationRatio(elapsedFrames: number) {
+    const native = Math.min(window.devicePixelRatio || 1, 2);
+    // Scroll and texture updates can draw between ticks. Keep the same
+    // buffer until the animation actually settles.
+    if (!elapsedFrames) return sharpenTimer ? Math.min(native, motionLimit) : native;
+    const now = performance.now();
+    if (now - lastTick > 10_000) {
+      samples = late = 0;
+      motionLimit = 2;
+    }
+    lastTick = now;
+    if (sharpenTimer) window.clearTimeout(sharpenTimer);
+    sharpenTimer = 0;
+    if (elapsedFrames > 1.35) late++;
+    if (++samples === 8) {
+      if (late >= 4) motionLimit = Math.min(native, motionLimit) > 1 ? 1 : 0.75;
+      samples = late = 0;
+    }
+    if (motionLimit < native) {
+      sharpenTimer = window.setTimeout(() => {
+        sharpenTimer = 0;
+        draw();
+      }, 250);
+    }
+    return Math.min(native, motionLimit);
+  }
   function suspend() {
+    window.clearTimeout(sharpenTimer);
+    sharpenTimer = samples = late = 0;
+    motionLimit = 2;
     cancelRetry();
     stage.classList.remove("is-rendered");
     if (gl && resources && !gl.isContextLost()) {
@@ -506,7 +562,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     }
     draw();
   }
-  function draw(next: ButtonState = state, buttonWidth?: number) {
+  function draw(next: ButtonState = state, buttonWidth?: number, elapsedFrames = 0) {
     state = { ...next };
     if (!gl || !resources || !visible()) return;
     try {
@@ -522,14 +578,20 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
         dirtyLayers.clear();
         if (gl.getError() !== gl.NO_ERROR) throw new Error("Button atlas update failed");
       }
-      if (!render(gl, resources.uniforms, buttonWidth ?? button.offsetWidth))
+      const ratio = animationRatio(elapsedFrames);
+      if (!render(gl, resources.uniforms, buttonWidth ?? button.offsetWidth, ratio))
         throw new Error("Button frame unavailable");
       stage.classList.add("is-rendered");
     } catch {
       graphicsFailed();
     }
   }
-  function render(gl: WebGLRenderingContext, uniforms: Resources["uniforms"], buttonWidth: number) {
+  function render(
+    gl: WebGLRenderingContext,
+    uniforms: Resources["uniforms"],
+    buttonWidth: number,
+    pixelRatio: number,
+  ) {
     const root = document.documentElement;
     if (!root.clientWidth || !root.clientHeight) return false;
     const bounds = stage.getBoundingClientRect();
@@ -547,7 +609,6 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     canvas.style.height = `${scene.frame.height}px`;
     const width = scene.frame.width,
       height = scene.frame.height;
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     const pixelWidth = Math.round(width * pixelRatio),
       pixelHeight = Math.round(height * pixelRatio);
     const resized = canvas.width !== pixelWidth || canvas.height !== pixelHeight;
@@ -584,6 +645,7 @@ function createButtonRenderer(stage: HTMLElement, button: HTMLButtonElement): Re
     );
     gl.uniform2f(uniforms.letteringAccent, letterPose.charge, letterPose.sheen);
     gl.uniform1f(uniforms.letteringLight, letterPose.light);
+    gl.uniform2f(uniforms.inkExtent, inkWidth, inkHeight);
     gl.uniform1f(uniforms.letteringOpacity, state.labelOpacity ?? 1);
     gl.uniformMatrix3fv(uniforms.rotation, false, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
     gl.uniform3f(uniforms.translation, 0, 0, 0);

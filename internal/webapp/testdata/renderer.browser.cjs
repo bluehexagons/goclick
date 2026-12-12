@@ -19,7 +19,7 @@ module.exports = function checkButtonRendering() {
     "letteringOpacity",
     "readyLight",
   ];
-  const names = [...scalars, "rotation", "letteringPose", "letteringAccent"];
+  const names = [...scalars, "rotation", "letteringPose", "letteringAccent", "inkExtent"];
   const locations = Object.fromEntries(
     names.map((name) => [name, gl.getUniformLocation(program, name)]),
   );
@@ -97,6 +97,13 @@ module.exports = function checkButtonRendering() {
       gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, output);
     };
     readFace(0, pixels);
+    // Shade the whole face as a reference, including the area outside the
+    // measured glyph bounds. Cropping must preserve bevels and extrusion.
+    gl.uniform2f(locations.inkExtent, 1, 1);
+    readFace(0, litPixels);
+    if (pixels.some((value, i) => Math.abs(value - litPixels[i]) > 1))
+      throw new Error("Lettering bounds clipped the rendered inscription");
+    gl.uniform2fv(locations.inkExtent, saved.inkExtent);
     readFace(1, litPixels);
     let shadedInlays = 0;
     let shadedLettering = 0;
@@ -125,6 +132,7 @@ module.exports = function checkButtonRendering() {
     gl.uniformMatrix3fv(locations.rotation, false, saved.rotation);
     gl.uniform4fv(locations.letteringPose, saved.letteringPose);
     gl.uniform2fv(locations.letteringAccent, saved.letteringAccent);
+    gl.uniform2fv(locations.inkExtent, saved.inkExtent);
     for (const name of scalars) gl.uniform1f(locations[name], saved[name]);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, vertices);

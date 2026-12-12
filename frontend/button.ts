@@ -437,7 +437,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     const height = button.offsetHeight;
     const stageWidth = stage.clientWidth;
     const stageHeight = stage.clientHeight;
-    renderer?.draw(current, width);
+    renderer?.draw(current, width, dt);
 
     rig.style.setProperty("--ready-light", current.readyLight.toFixed(3));
     rig.style.setProperty("--label-opacity", current.labelOpacity.toFixed(3));
@@ -852,10 +852,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     velocity.pop = Math.min(0, velocity.pop);
     current.flash = 0;
     setPhase("pressed");
-    if (reducedMotion.matches) {
-      paint();
-      animate();
-    } else showStrike(true);
+    if (reducedMotion.matches) animate();
+    else showStrike(true);
     holdTimer = window.setTimeout(() => setPhase("held"), 180);
     scheduleHoldBeat();
   }
@@ -941,7 +939,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     releasedAt = releaseDepth ? performance.now() : null;
     current.flash = 0;
     setPhase("idle");
-    paint();
+    paintFallbackStrike();
     animate();
   }
   function keepParkedButtonInView() {
@@ -1044,7 +1042,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       : state === "pending"
         ? 0.18
         : 0.22;
-    paint();
+    paintFallbackStrike();
     animate();
   }
   function aimPointers(trackPull = false) {
@@ -1088,6 +1086,12 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     }
     animate();
   }
+  // A release, flash and save response can arrive before the same repaint.
+  // Let tick submit their combined WebGL state once. CSS-only presses still
+  // take effect immediately, and reduced motion paints directly in animate().
+  function paintFallbackStrike() {
+    if (!reducedMotion.matches && !stage.classList.contains("is-rendered")) paint();
+  }
   function showStrike(press = false) {
     if (reducedMotion.matches) return;
     const quick = press || releaseDuration === TAP_RELEASE_MS;
@@ -1096,10 +1100,10 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       velocity.pop = quick ? 0.053 : 0.018;
     }
     if (clickBlocked()) {
-      if (press) paint();
+      if (press) paintFallbackStrike();
     } else if (current.powered !== false) {
       current.flash = press ? 0.45 : quick ? 0.85 : 0.55;
-      paint();
+      paintFallbackStrike();
       const rebound = !press && (releaseAchievements & buttonAchievementBits.rebound) !== 0;
       if (rebound) {
         emitFace("rebound", Math.atan2(-target.y, -target.x));
@@ -1107,7 +1111,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
         emitFace(press ? "press" : quick ? "release" : "heldRelease");
       }
     } else {
-      if (press) paint();
+      if (press) paintFallbackStrike();
       else emitFace("unpowered", Math.PI / 2);
     }
     animate();
