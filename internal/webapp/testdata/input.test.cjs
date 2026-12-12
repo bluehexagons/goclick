@@ -778,6 +778,60 @@ test("fast saves decay immediately while slow saves build before fading", () => 
   assert.equal(glow(slow), 0);
 });
 
+test("rim sprays split from a common point, lose speed and curve downward", () => {
+  const h = harness(false);
+  h.button.click();
+  const layer = h.stage.children.find((child) => child.className === "button-effects");
+  const sparks = layer.children.filter(
+    (p) => p.dataset.event === "release" && p.dataset.shape === "spark",
+  );
+  const origins = new Set(sparks.map((p) => [p.props.get("left"), p.props.get("top")].join()));
+  assert.ok(origins.size > 1 && origins.size < sparks.length);
+  let arched = false;
+  for (const spark of sparks) {
+    const frames = spark.animations[0].keyframes;
+    const path = frames.map(({ transform, offset }) => {
+      const [, x, y, angle, length] = transform.match(
+        /translate\(([^,]+)px, ([^)]+)px\) rotate\(([^)]+)deg\) scale\(([^,]+),/,
+      );
+      return { x: Number(x), y: Number(y), angle: Number(angle), length: Number(length), offset };
+    });
+    const last = path.at(-1);
+    assert.ok(last.length < path[0].length);
+    assert.equal(frames.at(-1).opacity, 0);
+    let speed = Infinity;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1],
+        b = path[i];
+      const horizontalSpeed = Math.abs(b.x - a.x) / (b.offset - a.offset);
+      assert.ok(horizontalSpeed <= speed, "drag slows horizontal travel");
+      assert.ok(Math.abs(b.angle - a.angle) <= 180, "the trail must not spin at the apex");
+      speed = horizontalSpeed;
+    }
+    if (path[1].y < 0 && last.y > path.at(-2).y) arched = true;
+  }
+  assert.ok(arched, "upward sparks should start falling before they burn out");
+});
+
+test("a sideways rebound sheds sparks from the side left behind", () => {
+  for (const sign of [-1, 1]) {
+    const h = harness(false);
+    const clientX = 200 + sign * 78;
+    h.pointer("pointerdown", 1, { clientX: 200 });
+    h.stage.fire("pointermove", { pointerId: 1, pointerType: "touch", clientX, clientY: 150 });
+    h.frame(16);
+    const center = h.position().x;
+    h.pointer("pointerup", 1, { clientX });
+    const layer = h.stage.children.find((child) => child.className === "button-effects");
+    const spray = layer.children.filter((p) => p.dataset.event === "rebound");
+    assert.ok(spray.length > 0);
+    for (const particle of spray) {
+      const origin = parseFloat(particle.props.get("left").split(" + ")[1]);
+      assert.ok(sign * (origin - center) > 0);
+    }
+  }
+});
+
 test("impact and reply particles keep separate colors and stay within the layer budget", () => {
   const h = harness(false);
   const layer = h.stage.children.find((child) => child.className === "button-effects");
@@ -790,10 +844,9 @@ test("impact and reply particles keep separate colors and stay within the layer 
   const glint = sparks.find((p) => p.dataset.shape === "glint").animations[0];
   const spark = sparks.find((p) => p.dataset.shape === "spark").animations[0];
   assert.ok(glint.options.duration > spark.options.duration);
-  assert.deepEqual(
-    Array.from(glint.keyframes, (frame) => frame.opacity),
-    [0, 1, 0.74, 0],
-  );
+  assert.equal(glint.keyframes[0].opacity, 0);
+  assert.equal(Math.max(...glint.keyframes.map((frame) => frame.opacity)), 1);
+  assert.equal(glint.keyframes.at(-1).opacity, 0);
   const originalColor = sparks[0].props.get("--particle-color");
   h.controller.respond("pending");
   assert.ok(layer.children.every((particle) => particle.dataset.event !== "pending"));

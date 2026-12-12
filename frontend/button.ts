@@ -197,7 +197,11 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   function emitFace(event: ParticleEvent, direction?: number) {
     if (reducedMotion.matches) return;
     const pose = projectButtonPose(current, button.offsetWidth);
+    // Inherit a fraction of the moving lip's velocity (measured per 60 Hz
+    // step) while keeping fast swipes from sweeping the entire spray away.
+    const carry = (60 * 0.25) / Math.max(1, Math.hypot(velocity.x, velocity.y) / 8);
     particles.emit(event, {
+      velocity: { x: velocity.x * carry, y: velocity.y * carry },
       x: current.x,
       y: current.y,
       rim: (dx, dy) => projectButtonRim(pose, dx, dy),
@@ -1106,7 +1110,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       paintFallbackStrike();
       const rebound = !press && (releaseAchievements & buttonAchievementBits.rebound) !== 0;
       if (rebound) {
-        emitFace("rebound", Math.atan2(-target.y, -target.x));
+        // Shed sparks from the trailing edge as the spring snaps back.
+        emitFace("rebound", Math.atan2(target.y, target.x));
       } else {
         emitFace(press ? "press" : quick ? "release" : "heldRelease");
       }

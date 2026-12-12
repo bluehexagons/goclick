@@ -167,10 +167,15 @@ and orange during a cooldown. Etched channels and lettering use the same
 response colors. The Ping readout retains its last successful timing while the
 status dot indicates pending requests or an error. Local play labels simulated
 timings explicitly.
-Rim sparks start on the projected bevel and follow the tilt and compression
-of the button. Rebound throws them farther. The bright tips trail off as
-sparks slow and turn under gravity. Heavier chips tumble as they fall. A saved
-+1 moves a few pixels and fades in place. Save failures stay at the impact point.
+
+Each rim spray starts at one point on the projected bevel. The bright streaks
+and slower embers inherit some of the button’s velocity. On rebound they
+shed from the trailing edge as the button springs home. Gravity curves the
+paths downward, and air resistance shortens the streaks as they slow.
+The browser interpolates position, direction, and trail length from keyframes
+calculated at launch.
+
+A saved +1 moves a few pixels and fades in place. Save failures stay at the impact point.
 Fast saves give a short flash while slower replies build and fade more slowly.
 The boot sequence sheds sparks on its final tone, and loss of power leaves
 falling dust.

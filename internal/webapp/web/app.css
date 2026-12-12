@@ -1287,27 +1287,48 @@ select:focus,
   background: var(--particle-color);
   box-shadow: 0 0 3px var(--particle-color);
 }
+/* Anchor the hot tip at the simulated position. Only the trailing light
+   stretches behind it as velocity changes. */
 .button-particle[data-shape="spark"] {
-  width: calc(var(--particle-size) * 4.8);
-  height: calc(var(--particle-size) * 0.7);
-  background: linear-gradient(90deg, transparent, var(--particle-color) 55%, white 92%);
-  box-shadow: 2px 0 5px -1px var(--particle-color);
-  border-radius: 99px;
+  width: calc(var(--particle-size) * 7);
+  translate: -92% -50%;
+  transform-origin: 92% 50%;
+  background: radial-gradient(ellipse 65% 50% at 74% 50%, var(--particle-color), transparent);
+  box-shadow: none;
+}
+.button-particle[data-shape="spark"]::before,
+.button-particle[data-shape="spark"]::after {
+  content: "";
+  position: absolute;
+}
+.button-particle[data-shape="spark"]::before {
+  inset: 13% 6% 13% 0;
+  clip-path: polygon(0 50%, 94% 0, 100% 50%, 94% 100%);
+  background: linear-gradient(90deg, transparent, var(--particle-color) 39%, white 88%);
+}
+.button-particle[data-shape="spark"]::after {
+  inset: 6% 1% 6% 85%;
+  border-radius: 50%;
+  background: white;
+  box-shadow:
+    0 0 3px 1px var(--particle-color),
+    0 0 8px 1px var(--particle-color);
 }
 .button-particle[data-shape="glint"] {
-  background: radial-gradient(closest-side, white 5%, var(--particle-color) 16%, transparent 98%);
+  background: radial-gradient(closest-side, white 5%, var(--particle-color) 20%, transparent);
   box-shadow: none;
 }
 .button-particle[data-shape="glint"]::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -18% 0;
   background: white;
-  clip-path: polygon(50% 0, 57% 41%, 100% 50%, 57% 59%, 50% 100%, 43% 59%, 0 50%, 43% 41%);
+  clip-path: polygon(50% 0, 56% 44%, 100% 50%, 56% 56%, 50% 100%, 44% 56%, 0 50%, 44% 44%);
 }
 .button-particle[data-shape="chip"] {
-  background: linear-gradient(135deg, white, var(--particle-color) 42%);
-  border-radius: 1px;
+  border-radius: 65% 35%;
+  background: radial-gradient(closest-side, white 20%, var(--particle-color) 90%);
+  box-shadow: 0 0 4px 1px var(--particle-color);
 }
 .button-particle[data-shape="dust"] {
   border-radius: 50%;
