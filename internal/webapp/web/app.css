@@ -178,24 +178,6 @@ button {
   border-color: transparent;
   color: var(--muted);
 }
-@media (min-width: 1024px) {
-  .header-play {
-    grid-template-columns: auto var(--header-control-width);
-  }
-  .header-icon:is(.achievement-nav, #options-button) {
-    display: flex;
-    width: auto;
-    padding-inline: 10px;
-    gap: 7px;
-    font-size: 13px;
-    color: var(--ink);
-  }
-  .header-icon:is(.achievement-nav, #options-button)::after {
-    content: attr(aria-label);
-    max-width: 160px;
-    overflow-wrap: anywhere;
-  }
-}
 .header-icon .icon {
   width: 21px;
   height: 21px;
@@ -1322,12 +1304,6 @@ select:focus,
   margin: 0 0 16px;
 }
 .streak-panel {
-  justify-self: center;
-  max-width: 100%;
-  padding: 4px 16px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: #11172299;
   position: relative;
   display: flex;
   flex-wrap: wrap;
@@ -1356,17 +1332,11 @@ select:focus,
 }
 .streak-icon {
   display: flex;
-  color: var(--violet);
+  color: var(--muted);
 }
 .streak-icon .icon {
   width: 15px;
   height: 15px;
-}
-.streak-card:nth-child(3) .streak-icon {
-  color: var(--teal);
-}
-.streak-card:nth-child(4) .streak-icon {
-  color: var(--gold);
 }
 .streak-card div {
   display: flex;
@@ -1374,7 +1344,9 @@ select:focus,
   gap: 4px;
 }
 .streak-card strong {
-  font-size: 15px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .streak-card div span {
@@ -2336,7 +2308,7 @@ select {
   border: 1px solid transparent;
   border-radius: 50%;
   background: transparent;
-  color: var(--violet);
+  color: var(--muted);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -2402,8 +2374,6 @@ select {
 }
 @media (max-width: 400px) {
   .streak-panel {
-    width: 100%;
-    padding-inline: 8px;
     flex-direction: column;
   }
   .streak-grid {
