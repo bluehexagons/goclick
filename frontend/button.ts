@@ -13,7 +13,6 @@ import {
   projectButtonLettering,
   projectButtonPose,
   projectButtonPower,
-  projectButtonRim,
   reducedThoughtAwardDuration,
   thoughtAwardDuration,
   thoughtAwardLighting,
@@ -204,7 +203,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
       velocity: { x: velocity.x * carry, y: velocity.y * carry },
       x: current.x,
       y: current.y,
-      rim: (dx, dy) => projectButtonRim(pose, dx, dy),
+      pose,
       direction,
     });
   }
@@ -1007,7 +1006,9 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   ) {
     const powered = current.powered !== false;
     const warning = state === "limited" || state === "error";
-    if (state !== "pending" && (powered || warning)) {
+    // Ordinary saves already light the inlays. Leave the lettering clear
+    // and keep only late or failed responses at their original location.
+    if ((state === "slow" && powered) || warning) {
       const point = origin
         ? { x: origin.x * stage.clientWidth, y: origin.y * stage.clientHeight }
         : { x: current.x, y: current.y };

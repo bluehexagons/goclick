@@ -34,27 +34,44 @@ export function projectButtonPose(state: ButtonState, buttonWidth: number) {
   };
 }
 
+export function rotateButtonVector(
+  pose: ReturnType<typeof projectButtonPose>,
+  x: number,
+  y: number,
+  z: number,
+) {
+  const { cx, sx, cy, sy } = pose;
+  return {
+    x: cy * x + sy * z,
+    y: sx * sy * x + cx * y - sx * cy * z,
+    z: -cx * sy * x + sx * y + cx * cy * z,
+  };
+}
+
+function buttonWorldPoint(
+  pose: ReturnType<typeof projectButtonPose>,
+  x: number,
+  y: number,
+  z: number,
+) {
+  const point = rotateButtonVector(pose, x, y, z);
+  return { x: point.x + pose.x, y: point.y + pose.y, z: point.z + pose.lift };
+}
+
 export function projectButtonPoint(
   pose: ReturnType<typeof projectButtonPose>,
   x: number,
   y: number,
   z: number,
 ) {
-  const { cx, sx, cy, sy, lift } = pose;
-  const factor = 850 / (850 - (-cx * sy * x + sx * y + cx * cy * z + lift));
-  return {
-    x: (cy * x + sy * z + pose.x) * factor,
-    y: (sx * sy * x + cx * y - sx * cy * z + pose.y) * factor,
-  };
+  const point = buttonWorldPoint(pose, x, y, z);
+  const factor = 850 / (850 - point.z);
+  return { x: point.x * factor, y: point.y * factor };
 }
 
-// Intersect a unit direction with the straight walls or a rounded corner
-// of the 260 × 144 solid, at the outer lip of its front bevel.
-export function projectButtonRim(
-  pose: ReturnType<typeof projectButtonPose>,
-  dx: number,
-  dy: number,
-) {
+// Hit the straight wall or rounded corner below the bevel. Return the
+// unprojected seam and its local outward normal for the debris launch.
+export function buttonSeam(pose: ReturnType<typeof projectButtonPose>, dx: number, dy: number) {
   const x = Math.abs(dx),
     y = Math.abs(dy);
   let distance = Math.min(130 / x, 72 / y);
@@ -62,12 +79,23 @@ export function projectButtonRim(
     const offset = 102 * y - 44 * x;
     distance = 102 * x + 44 * y + Math.sqrt(Math.max(0, 28 ** 2 - offset ** 2));
   }
-  return projectButtonPoint(
-    pose,
-    dx * distance * pose.scale,
-    dy * distance * pose.scale,
-    12 - pose.recession,
-  );
+  const px = dx * distance;
+  const py = dy * distance;
+  return {
+    ...buttonWorldPoint(pose, px * pose.scale, py * pose.scale, -4 - pose.recession),
+    normal: Math.atan2(
+      py - Math.max(-44, Math.min(44, py)),
+      px - Math.max(-102, Math.min(102, px)),
+    ),
+  };
+}
+
+export const groundZ = -42;
+
+// Project from the same upper-left light for the solid and its debris.
+export function groundShadow(x: number, y: number, z: number) {
+  const projection = (z - groundZ) / (500 - z);
+  return { x: x + (x + 280) * projection, y: y + (y + 350) * projection };
 }
 
 export const holdDuration = 10_000;
@@ -367,11 +395,9 @@ export function projectButtonScene(
   const centerX = pose.x - sy * recession,
     centerY = pose.y + sx * cy * recession;
   const centerZ = lift - cx * cy * recession,
-    clearance = 42 + centerZ;
-  const projection = clearance / (500 - centerZ);
+    clearance = centerZ - groundZ;
   const shadow = {
-    x: centerX + (centerX + 280) * projection,
-    y: centerY + (centerY + 350) * projection,
+    ...groundShadow(centerX, centerY, centerZ),
     halfWidth: 126 * scale * (1 - Math.abs(sy) * 0.15),
     halfHeight: 70 * scale * (1 - Math.abs(sx) * 0.15),
     blur: 9 + clearance * 0.26,

@@ -7,8 +7,8 @@ const idle = { x: 0, y: 0, rx: 0, ry: 0, press: 0, pop: 0 };
 const stage = { left: 300, top: 200, width: 680, height: 290 };
 const viewport = { width: 1600, height: 1000 };
 
-test("rim sparks originate on the projected straight edges and rounded corners", () => {
-  const { projectButtonRim, projectButtonPoint } = frontend({}).load("button-geometry");
+test("debris follows the tilted side wall around the straight edges and corners", () => {
+  const { buttonSeam, projectButtonPoint, groundZ } = frontend({}).load("button-geometry");
   for (const state of [idle, { ...idle, rx: 13, ry: -18, press: 1, x: 90, y: -20 }]) {
     const pose = project(state, 420, stage, viewport);
     const diagonal = 28 * Math.SQRT1_2;
@@ -20,14 +20,18 @@ test("rim sparks originate on the projected straight edges and rounded corners",
       [-102 - diagonal, -44 - diagonal],
     ]) {
       const length = Math.hypot(x, y);
-      const point = projectButtonRim(pose, x / length, y / length);
+      const point = buttonSeam(pose, x / length, y / length);
+      assert.ok(point.z > groundZ);
+      const scale = 850 / (850 - point.z);
+      if (x === -130) assert.ok(Math.abs(Math.cos(point.normal) + 1) < 0.001);
+      if (y === -72) assert.ok(Math.abs(Math.sin(point.normal) + 1) < 0.001);
       const expected = projectButtonPoint(
         pose,
         x * pose.scale,
         y * pose.scale,
-        12 - pose.recession,
+        -4 - pose.recession,
       );
-      assert.ok(Math.hypot(point.x - expected.x, point.y - expected.y) < 0.001);
+      assert.ok(Math.hypot(point.x * scale - expected.x, point.y * scale - expected.y) < 0.001);
     }
   }
 });

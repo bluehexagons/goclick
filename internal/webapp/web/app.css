@@ -1273,10 +1273,13 @@ select:focus,
 .button-stage:not(.is-rendered) .click-button:disabled {
   filter: saturate(0.55) brightness(0.85);
 }
+/* Use the same camera as the button. Composite the debris behind the
+   moving solid and its shadow, including when the CSS fallback is active. */
 .button-effects {
   position: absolute;
   inset: 0;
-  z-index: 3;
+  z-index: 0;
+  perspective: 850px;
   pointer-events: none;
 }
 .button-particle {
@@ -1285,54 +1288,26 @@ select:focus,
   height: var(--particle-size);
   translate: -50% -50%;
   background: var(--particle-color);
-  box-shadow: 0 0 3px var(--particle-color);
 }
-/* Anchor the hot tip at the simulated position. Only the trailing light
-   stretches behind it as velocity changes. */
 .button-particle[data-shape="spark"] {
-  width: calc(var(--particle-size) * 7);
-  translate: -92% -50%;
-  transform-origin: 92% 50%;
-  background: radial-gradient(ellipse 65% 50% at 74% 50%, var(--particle-color), transparent);
-  box-shadow: none;
-}
-.button-particle[data-shape="spark"]::before,
-.button-particle[data-shape="spark"]::after {
-  content: "";
-  position: absolute;
-}
-.button-particle[data-shape="spark"]::before {
-  inset: 13% 6% 13% 0;
-  clip-path: polygon(0 50%, 94% 0, 100% 50%, 94% 100%);
-  background: linear-gradient(90deg, transparent, var(--particle-color) 39%, white 88%);
-}
-.button-particle[data-shape="spark"]::after {
-  inset: 6% 1% 6% 85%;
-  border-radius: 50%;
-  background: white;
-  box-shadow:
-    0 0 3px 1px var(--particle-color),
-    0 0 8px 1px var(--particle-color);
-}
-.button-particle[data-shape="glint"] {
-  background: radial-gradient(closest-side, white 5%, var(--particle-color) 20%, transparent);
-  box-shadow: none;
-}
-.button-particle[data-shape="glint"]::before {
-  content: "";
-  position: absolute;
-  inset: -18% 0;
-  background: white;
-  clip-path: polygon(50% 0, 56% 44%, 100% 50%, 56% 56%, 50% 100%, 44% 56%, 0 50%, 44% 44%);
+  width: calc(var(--particle-size) * 6.5);
+  translate: -95% -50%;
+  transform-origin: 95% 50%;
+  clip-path: polygon(0 50%, 90% 0, 100% 20%, 100% 80%, 90% 100%);
+  background: linear-gradient(90deg, transparent, var(--particle-color) 65%, #ffe2a6);
 }
 .button-particle[data-shape="chip"] {
-  border-radius: 65% 35%;
-  background: radial-gradient(closest-side, white 20%, var(--particle-color) 90%);
-  box-shadow: 0 0 4px 1px var(--particle-color);
+  width: calc(var(--particle-size) * 1.4);
+  clip-path: polygon(0 44%, 35% 0, 100% 25%, 78% 95%, 30% 78%);
+  background: linear-gradient(155deg, #ffdb96 18%, var(--particle-color) 45%, #804322 48%, #402d24);
+}
+.button-particle[data-shape="shadow"] {
+  background: radial-gradient(closest-side, #000, transparent);
+  width: calc(var(--particle-size) * 2);
+  height: calc(var(--particle-size) * 1.5);
 }
 .button-particle[data-shape="dust"] {
   border-radius: 50%;
-  box-shadow: none;
 }
 .button-particle[data-shape="ring"] {
   border: 1px solid var(--particle-color);

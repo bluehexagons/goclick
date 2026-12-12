@@ -34,6 +34,20 @@ module.exports = async function checkInteraction(page, baseURL) {
 
   await page.locator("#guest-click-button").click();
   await page.getByText("Continuing offline.", { exact: true }).waitFor();
+  ensure(
+    await page.locator("#game-view .button-effects").evaluate((layer) => {
+      const stage = layer.parentElement;
+      const face = getComputedStyle(stage.querySelector(".button-face"));
+      const canvas = getComputedStyle(stage.querySelector(".button-scene"));
+      const debris = getComputedStyle(layer);
+      return (
+        debris.perspective === face.perspective &&
+        Number(debris.zIndex) < Math.min(Number(canvas.zIndex), Number(face.zIndex)) &&
+        debris.pointerEvents === "none"
+      );
+    }),
+    "Debris must share the camera and stay behind the WebGL and fallback buttons",
+  );
   const button = await page.locator("#click-button").boundingBox();
   await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
   await page.mouse.down();

@@ -778,39 +778,54 @@ test("fast saves decay immediately while slow saves build before fading", () => 
   assert.equal(glow(slow), 0);
 });
 
-test("rim sprays split from a common point, lose speed and curve downward", () => {
+test("chips meet their shadows on the backplate and lose energy on the bounce", () => {
+  const runtime = frontend({}, { preferences: {} });
+  const { debrisFlight } = runtime.load("button-particles");
+  const { groundZ } = runtime.load("button-geometry");
+  const { frames, shadow } = debrisFlight(
+    "chip",
+    { x: 140, y: 30, z: -4 },
+    { x: 500, y: 25, z: -220 },
+    230,
+  );
+  const position = ({ transform }) =>
+    transform
+      .match(/translate3d\(([^,]+)px, ([^,]+)px, ([^)]+)px\)/)
+      .slice(1)
+      .map(Number);
+  const path = frames.map(position);
+  assert.equal(shadow.length, frames.length);
+  assert.ok(path.every((p) => p[2] >= groundZ - 1e-6));
+  const impact = path.findIndex((p) => Math.abs(p[2] - groundZ) < 1e-6);
+  assert.ok(impact > 0);
+  const footprint = position(shadow[impact]);
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(path[impact][i] - footprint[i]) < 1e-6);
+  const peak = Math.max(...path.slice(impact + 1).map((p) => p[2]));
+  assert.ok(peak > groundZ && peak < path[0][2]);
+  assert.equal(path.at(-1)[2], groundZ);
+  const speed = (i) => (path[i][0] - path[i - 1][0]) / (frames[i].offset - frames[i - 1].offset);
+  assert.ok(speed(impact + 1) < speed(impact) * 0.6);
+  assert.equal(frames.at(-1).opacity, 0);
+  assert.equal(shadow.at(-1).opacity, 0);
+});
+
+test("quick release streaks burn out quickly and launch below the compressed face", () => {
   const h = harness(false);
   h.button.click();
   const layer = h.stage.children.find((child) => child.className === "button-effects");
-  const sparks = layer.children.filter(
-    (p) => p.dataset.event === "release" && p.dataset.shape === "spark",
-  );
+  const sparks = layer.children.filter((p) => p.dataset.shape === "spark");
   const origins = new Set(sparks.map((p) => [p.props.get("left"), p.props.get("top")].join()));
   assert.ok(origins.size > 1 && origins.size < sparks.length);
-  let arched = false;
-  for (const spark of sparks) {
-    const frames = spark.animations[0].keyframes;
-    const path = frames.map(({ transform, offset }) => {
-      const [, x, y, angle, length] = transform.match(
-        /translate\(([^,]+)px, ([^)]+)px\) rotate\(([^)]+)deg\) scale\(([^,]+),/,
-      );
-      return { x: Number(x), y: Number(y), angle: Number(angle), length: Number(length), offset };
-    });
-    const last = path.at(-1);
-    assert.ok(last.length < path[0].length);
-    assert.equal(frames.at(-1).opacity, 0);
-    let speed = Infinity;
-    for (let i = 1; i < path.length; i++) {
-      const a = path[i - 1],
-        b = path[i];
-      const horizontalSpeed = Math.abs(b.x - a.x) / (b.offset - a.offset);
-      assert.ok(horizontalSpeed <= speed, "drag slows horizontal travel");
-      assert.ok(Math.abs(b.angle - a.angle) <= 180, "the trail must not spin at the apex");
-      speed = horizontalSpeed;
-    }
-    if (path[1].y < 0 && last.y > path.at(-2).y) arched = true;
+  for (const particle of sparks) {
+    const { keyframes, options } = particle.animations[0];
+    assert.ok(options.duration < 200);
+    const depth = Number(keyframes[0].transform.match(/translate3d\(0px, 0px, ([^)]+)px\)/)[1]);
+    assert.ok(Math.abs(depth - (-4 - 24 * 0.7)) < 0.001);
+    assert.ok(keyframes[0].opacity < 0.9);
+    assert.equal(keyframes.at(-1).opacity, 0);
+    const lengths = keyframes.map((frame) => Number(frame.transform.match(/scale\(([^,]+)/)[1]));
+    assert.ok(lengths.at(-1) < lengths[0]);
   }
-  assert.ok(arched, "upward sparks should start falling before they burn out");
 });
 
 test("a sideways rebound sheds sparks from the side left behind", () => {
@@ -839,14 +854,12 @@ test("impact and reply particles keep separate colors and stay within the layer 
   const sparks = layer.children.filter((particle) => particle.dataset.event === "release");
   assert.deepEqual(
     new Set(sparks.map((particle) => particle.dataset.shape)),
-    new Set(["chip", "spark", "glint"]),
+    new Set(["chip", "spark", "shadow"]),
   );
-  const glint = sparks.find((p) => p.dataset.shape === "glint").animations[0];
-  const spark = sparks.find((p) => p.dataset.shape === "spark").animations[0];
-  assert.ok(glint.options.duration > spark.options.duration);
-  assert.equal(glint.keyframes[0].opacity, 0);
-  assert.equal(Math.max(...glint.keyframes.map((frame) => frame.opacity)), 1);
-  assert.equal(glint.keyframes.at(-1).opacity, 0);
+  const beforeReply = layer.childElementCount;
+  h.controller.respond("fast");
+  h.controller.respond("saved");
+  assert.equal(layer.childElementCount, beforeReply, "ordinary replies leave the lettering clear");
   const originalColor = sparks[0].props.get("--particle-color");
   h.controller.respond("pending");
   assert.ok(layer.children.every((particle) => particle.dataset.event !== "pending"));

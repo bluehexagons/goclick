@@ -53,8 +53,7 @@ behind the button.
 
 A polished strip follows the curved bevel. A save lights it from the top
 center down both sides. Light spills beyond the rim, following the tilt and
-press depth. Impact sparks lose speed as they arc away from the lip, with
-slower glints on release, rebound, power changes, and translation awards.
+press depth. The solid and its shadow occlude debris as the button moves.
 The engraved tracks and raised lettering are slightly shaded at rest. Mouse
 hover or keyboard focus eases that shading away to reveal the original finish.
 Reduced motion changes the shading immediately.
@@ -168,12 +167,14 @@ response colors. The Ping readout retains its last successful timing while the
 status dot indicates pending requests or an error. Local play labels simulated
 timings explicitly.
 
-Each rim spray starts at one point on the projected bevel. The bright streaks
-and slower embers inherit some of the button’s velocity. On rebound they
-shed from the trailing edge as the button springs home. Gravity curves the
-paths downward, and air resistance shortens the streaks as they slow.
-The browser interpolates position, direction, and trail length from keyframes
-calculated at launch.
+Sparks leave the side seam below the bevel, perpendicular to the wall
+with some scatter and a share of the button’s momentum. A tap produces
+a short burst of streaks (about 170 ms) and tumbling metal chips. The
+chips cast shadows from the same light as the button and lose speed as
+they bounce against the backplate. The browser interpolates 3D keyframes
+under the same 850 px perspective as the button. The debris layer stays
+behind both the WebGL and CSS versions of the button. Fast and saved
+replies light the inlays without emitting more particles at the cursor.
 
 A saved +1 moves a few pixels and fades in place. Save failures stay at the impact point.
 Fast saves give a short flash while slower replies build and fade more slowly.

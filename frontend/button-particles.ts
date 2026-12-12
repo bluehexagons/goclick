@@ -1,3 +1,10 @@
+import {
+  buttonSeam,
+  groundZ,
+  groundShadow,
+  rotateButtonVector,
+  type projectButtonPose,
+} from "./button-geometry.js";
 import { motionPreference } from "./preferences.js";
 
 // Distances and lifetimes stay short so successive clicks read as separate impacts.
@@ -9,118 +16,56 @@ interface Burst {
   lifetime: number;
   colors: Palette;
   style: "spark" | "dust" | "chip";
-  gravity?: number;
   spray?: 1 | 2 | 3;
   ring?: boolean;
-  glints?: boolean;
 }
 
-const gold = ["#ffbc44", "#ff8134", "#ffe18a"] as const;
+const gold = ["#ffaf48", "#ed6a28", "#ffa336"] as const;
 const mint = ["#d5fff1", "#7ee9c0", "#43b998"] as const;
 const violet = ["#f4e4ff", "#d4a7ff", "#a88aee"] as const;
 const steel = ["#d1c5ad", "#9d9489", "#817f8b"] as const;
 const bursts = {
-  press: { jets: 4, spray: 2, reach: 32, lifetime: 190, colors: gold, style: "spark" },
-  release: {
+  press: { jets: 4, spray: 2, reach: 31, lifetime: 94, colors: gold, style: "spark" },
+  release: { jets: 6, spray: 3, reach: 65, lifetime: 170, colors: gold, style: "spark" },
+  heldRelease: { jets: 5, spray: 3, reach: 54, lifetime: 195, colors: gold, style: "spark" },
+  rebound: { jets: 7, spray: 3, reach: 88, lifetime: 202, colors: gold, style: "spark" },
+  unpowered: { jets: 5, reach: 22, lifetime: 245, colors: steel, style: "dust" },
+  hold: { jets: 4, reach: 20, lifetime: 145, colors: mint, style: "chip" },
+  thought: { jets: 5, reach: 28, lifetime: 190, colors: violet, style: "chip" },
+  thoughtAward: {
     jets: 8,
     spray: 3,
-    reach: 83,
-    lifetime: 440,
-    glints: true,
-    colors: gold,
+    reach: 75,
+    lifetime: 215,
+    colors: ["#bcddff", "#7dd6f7", "#a9b9ff"],
     style: "spark",
   },
-  heldRelease: {
-    jets: 6,
-    spray: 3,
-    reach: 68,
-    lifetime: 525,
-    glints: true,
-    colors: gold,
-    style: "spark",
-  },
-  rebound: {
-    jets: 9,
-    spray: 3,
-    reach: 106,
-    lifetime: 510,
-    glints: true,
-    colors: gold,
-    style: "spark",
-  },
-  unpowered: { jets: 5, reach: 24, lifetime: 350, colors: steel, style: "dust", gravity: 420 },
-  hold: { jets: 5, reach: 21, lifetime: 340, colors: mint, style: "chip" },
-  thought: { jets: 6, reach: 36, lifetime: 440, glints: true, colors: violet, style: "chip" },
-  thoughtAward: {
-    jets: 10,
-    spray: 3,
-    glints: true,
-    reach: 92,
-    lifetime: 570,
-    colors: ["#ffffff", "#aaf1ff", "#a9b9ff"],
-    style: "spark",
-    gravity: 560,
-  },
-  fast: { jets: 5, reach: 26, lifetime: 220, colors: mint, style: "spark" },
-  saved: { jets: 6, reach: 29, lifetime: 330, colors: ["#d3edff", "#74bfff"], style: "chip" },
-  slow: { jets: 5, reach: 28, lifetime: 390, colors: violet, style: "chip", ring: true },
-  error: {
-    jets: 6,
-    reach: 33,
-    lifetime: 400,
-    colors: ["#ffba9f", "#fc797b"],
-    style: "chip",
-    gravity: 810,
-  },
+  slow: { jets: 4, reach: 24, lifetime: 180, colors: violet, style: "chip", ring: true },
+  error: { jets: 5, reach: 31, lifetime: 210, colors: ["#ff9679", "#fc797b"], style: "chip" },
   limited: {
     jets: 3,
-    reach: 21,
-    lifetime: 310,
+    reach: 20,
+    lifetime: 175,
     colors: ["#ffbf80", "#e5975d"],
     style: "chip",
-    gravity: 640,
     ring: true,
   },
-  boot: {
-    jets: 6,
-    spray: 3,
-    reach: 61,
-    lifetime: 430,
-    glints: true,
-    colors: mint,
-    style: "spark",
-  },
-  drain: {
-    jets: 5,
-    reach: 16,
-    lifetime: 480,
-    colors: ["#f9bb82", "#b96d52"],
-    style: "dust",
-    gravity: 590,
-  },
-  loose: { jets: 5, reach: 33, lifetime: 290, colors: gold, style: "spark" },
-  unplug: {
-    jets: 6,
-    spray: 3,
-    reach: 84,
-    lifetime: 480,
-    glints: true,
-    colors: gold,
-    style: "spark",
-  },
-  dock: { jets: 4, reach: 19, lifetime: 330, colors: mint, style: "chip", ring: true },
+  boot: { jets: 6, spray: 3, reach: 53, lifetime: 181, colors: mint, style: "spark" },
+  drain: { jets: 5, reach: 16, lifetime: 295, colors: ["#f9bb82", "#b96d52"], style: "dust" },
+  loose: { jets: 5, reach: 31, lifetime: 124, colors: gold, style: "spark" },
+  unplug: { jets: 6, spray: 3, reach: 75, lifetime: 195, colors: gold, style: "spark" },
+  dock: { jets: 4, reach: 18, lifetime: 160, colors: mint, style: "chip", ring: true },
   reconnect: {
     jets: 6,
     spray: 2,
-    reach: 55,
-    lifetime: 430,
-    glints: true,
+    reach: 47,
+    lifetime: 172,
     colors: mint,
     style: "spark",
     ring: true,
   },
-  slack: { jets: 5, reach: 21, lifetime: 400, colors: steel, style: "dust", gravity: 530 },
-  tension: { jets: 5, reach: 26, lifetime: 260, colors: steel, style: "chip" },
+  slack: { jets: 5, reach: 21, lifetime: 244, colors: steel, style: "dust" },
+  tension: { jets: 5, reach: 26, lifetime: 150, colors: steel, style: "chip" },
 } satisfies Record<string, Burst>;
 
 export type ParticleEvent = keyof typeof bursts;
@@ -131,7 +76,7 @@ interface Point {
 }
 
 interface Source extends Point {
-  rim?: (x: number, y: number) => Point;
+  pose?: ReturnType<typeof projectButtonPose>;
   direction?: number;
   velocity?: Point;
 }
@@ -139,65 +84,81 @@ interface Source extends Point {
 // Allow several overlapping impacts. Retire stale particles if animation
 // completion callbacks are delayed during sustained rapid clicks.
 const maxParticles = 144;
-const flightOffsets = [0, 0.07, 0.16, 0.28, 0.42, 0.57, 0.72, 0.86, 1];
-type Shape = Burst["style"] | "glint";
+type Shape = Burst["style"];
+type Vector = Point & { z: number };
 
-// Sample the exact solution for linear drag and constant downward acceleration
-// once at launch. The browser interpolates the flight without a simulation loop.
-function flight(
-  shape: Shape,
-  vx: number,
-  vy: number,
-  gravity: number,
-  lifetime: number,
-  drag: number,
-) {
-  const heading = Math.atan2(vy, vx);
-  const speed = Math.hypot(vx, vy);
-  const spin = (Math.random() - 0.5) * 240;
-  const peak = spin < 0 ? 0.16 : 0.42;
-  const flare = shape === "glint";
+// The camera looks down the Z axis. Fragments fly out along the wall,
+// strike the shadow plane and skip once, losing tangential speed on impact.
+// Bake the contact and apex into the browser animation, even on slow frames.
+export function debrisFlight(shape: Shape, from: Vector, velocity: Vector, lifetime: number) {
+  const seconds = lifetime / 1000;
+  const shadow: Keyframe[] = [];
+  const chip = shape === "chip";
   const dust = shape === "dust";
-  const spark = shape === "spark";
-  return flightOffsets.map((offset) => {
-    const time = (offset * lifetime) / 1000;
-    const decay = Math.exp(-drag * time);
-    const drift = (1 - decay) / drag;
-    const x = vx * drift;
-    const y = vy * drift + (gravity * (time - drift)) / drag;
-    const remaining = 1 - offset;
-    let rotation = spin * (0.3 + drift * 2);
-    let opacity = (1 - offset ** 3) * remaining ** 0.28;
-    let width = 1 - offset * 0.48;
-    let height = width;
-    if (spark) {
-      // Measure deflection relative to launch so a leftward arc crossing
-      // ±180 degrees never interpolates through a full turn.
-      const dropSpeed = gravity * drift;
-      const bend = Math.atan2(
-        Math.cos(heading) * dropSpeed,
-        speed * decay + Math.sin(heading) * dropSpeed,
-      );
-      rotation = ((heading + bend) * 180) / Math.PI;
-      const velocity = Math.hypot(vx * decay, vy * decay + dropSpeed);
-      // Let the trail collapse to a pinprick at the apex of the arc.
-      width = 0.15 + Math.min(1.45, velocity / 300) * remaining ** 0.5;
-      height = 1 - offset * 0.38;
-    } else if (flare) {
-      const brightness = offset <= peak ? offset / peak : remaining / (1 - peak);
-      opacity = brightness;
-      width = height = brightness ** 1.5;
-      rotation *= 0.32;
-    } else if (dust) {
-      opacity = 0.2 * remaining + 0.3 * Math.sin(Math.PI * offset) * remaining;
-      width = height = 1 + offset * 0.32;
-    }
-    return {
-      offset,
-      opacity,
-      transform: `translate(${x}px, ${y}px) rotate(${rotation}deg) scale(${width}, ${height})`,
-    };
-  });
+  const gravity = 5600;
+  const impactSpeed = Math.sqrt(velocity.z ** 2 + 2 * gravity * (from.z - groundZ));
+  const contact = (velocity.z + impactSpeed) / gravity;
+  const bounce = impactSpeed * (chip ? 0.33 : 0.18);
+  const apex = contact + bounce / gravity;
+  const rest = contact + (2 * bounce) / gravity;
+  const samples = [0, 0.09, 0.22, 0.4, 0.63, 0.82, 1];
+  for (const time of [contact, apex, rest]) {
+    if (time > 0 && time < seconds) samples.push(time / seconds);
+  }
+  const drag = dust ? 5 : chip ? 9 : 14;
+  const spin = (Math.random() < 0.5 ? -1 : 1) * (1150 + Math.random() * 1400);
+  let heading = Math.atan2(velocity.y, velocity.x);
+  const frames = samples
+    .sort((a, b) => a - b)
+    .map((offset) => {
+      const t = seconds * offset;
+      const after = Math.max(0, t - contact);
+      const z =
+        t < contact
+          ? from.z + velocity.z * t - 0.5 * gravity * t * t
+          : groundZ + Math.max(0, bounce * after - 0.5 * gravity * after * after);
+      const vz = t < contact ? velocity.z - gravity * t : t < rest ? bounce - gravity * after : 0;
+      const slip = 0.53;
+      const decay = Math.exp(-drag * t);
+      const before = Math.exp(-drag * Math.min(t, contact));
+      const travel = (1 - before + slip * (before - decay)) / drag;
+      const x = velocity.x * travel;
+      const y = velocity.y * travel + 370 * t * t;
+      const speed = decay * (t < contact ? 1 : slip);
+      // Aim the streak along its perspective-projected velocity, including
+      // the change of apparent direction when debris strikes the backplate.
+      const vx = velocity.x * speed + ((from.x + x) * vz) / (850 - z);
+      const vy = velocity.y * speed + 740 * t + ((from.y + y) * vz) / (850 - z);
+      const turn = Math.atan2(vy, vx) - heading;
+      heading += Math.atan2(Math.sin(turn), Math.cos(turn));
+      const cool = 1 - offset;
+      const rotation = (heading * 180) / Math.PI;
+      const transform = `translate3d(${x}px, ${y}px, ${z}px)`;
+      if (shape === "spark") {
+        const length = 0.15 + Math.min(1.18, Math.hypot(vx, vy) / 605) * cool;
+        return {
+          offset,
+          opacity: 0.85 * cool ** 0.92,
+          transform: `${transform} rotate(${rotation}deg) scale(${length}, ${0.56 + cool * 0.44})`,
+        };
+      }
+      const roll = spin * (t - after * 0.64);
+      if (chip) {
+        const hit = groundShadow(from.x + x, from.y + y, z);
+        const softness = 1 + (z - groundZ) / 42;
+        shadow.push({
+          offset,
+          opacity: (0.56 * cool) / softness,
+          transform: `translate3d(${hit.x - from.x}px, ${hit.y - from.y}px, ${groundZ}px) scale(${softness})`,
+        });
+      }
+      return {
+        offset,
+        opacity: dust ? 0.26 * cool : 0.78 * cool ** 0.8,
+        transform: `${transform} rotate(${rotation + roll * 0.34}deg) rotateX(${dust ? 0 : roll}deg)`,
+      };
+    });
+  return { frames, shadow };
 }
 
 export function createButtonParticles(stage: HTMLElement) {
@@ -217,7 +178,7 @@ export function createButtonParticles(stage: HTMLElement) {
 
   function spawn(
     event: ParticleEvent,
-    style: Shape | "ring",
+    style: Shape | "ring" | "shadow",
     color: string,
     from: Point,
     size: number,
@@ -239,21 +200,12 @@ export function createButtonParticles(stage: HTMLElement) {
     animation.finished.then(finish, finish);
   }
 
-  function emit(event: ParticleEvent, { x, y, rim, direction, velocity }: Source) {
+  function emit(event: ParticleEvent, { x, y, pose, direction, velocity }: Source) {
     if (motionPreference.matches || document.hidden || !stage.clientWidth || !stage.clientHeight)
       return;
-    const {
-      jets,
-      reach,
-      lifetime,
-      colors,
-      style,
-      ring,
-      glints,
-      spray = 1,
-      gravity = style === "spark" ? 1080 : 400,
-    }: Burst = bursts[event];
-    const limit = maxParticles - jets * spray - Number(Boolean(ring));
+    const { jets, reach, lifetime, colors, style, ring, spray = 1 }: Burst = bursts[event];
+    const chips = spray === 3 || style === "chip" ? jets : 0;
+    const limit = maxParticles - jets * spray - chips - Number(Boolean(ring));
     while (active.size > limit) {
       const oldest = active.keys().next().value;
       if (!oldest) break;
@@ -274,44 +226,34 @@ export function createButtonParticles(stage: HTMLElement) {
         lifetime * 0.63,
       );
     }
-    const aroundFace = rim && direction === undefined;
+    const aroundFace = pose && direction === undefined;
     const spread = direction === undefined ? Math.PI * 2 : Math.PI * 0.8;
     const start = direction === undefined ? Math.random() * spread : direction - spread / 2;
-    // Each jet breaks into a fast leader, a thinner streak and a slower
-    // ember. They leave the same point on the projected lip, then diverge.
     for (let jet = 0; jet < jets; jet++) {
-      const bearing = start + (spread * (jet + 0.18 + Math.random() * 0.64)) / jets;
-      // Distribute launch points around the wide face. A circular spread
-      // crowds the top and bottom edges next to the progress and status text.
+      const bearing = start + (spread * (jet + 0.08 + Math.random() * 0.84)) / jets;
       const angle = aroundFace ? Math.atan2(Math.sin(bearing), Math.cos(bearing) * 1.7) : bearing;
-      const from = rim?.(Math.cos(angle), Math.sin(angle)) ?? { x, y };
-      const energy = 0.8 + Math.random() * 0.4;
-      const side = Math.random() < 0.5 ? -1 : 1;
+      const from = pose
+        ? buttonSeam(pose, Math.cos(angle), Math.sin(angle))
+        : { x, y, z: 0, normal: angle };
+      const energy = 0.75 + Math.random() * 0.55;
+      const launch = from.normal + (Math.random() - 0.5) * 0.94;
       for (let i = 0; i < spray; i++) {
-        const fleck = i === 2 || (spray === 1 && jet % 3 === 0 && style === "spark");
-        const glint = glints && jet % (spray === 1 ? 5 : 4) === 1 && i === spray - 1;
-        const shape = glint ? "glint" : fleck ? "chip" : style;
-        const duration = lifetime * (glint ? 1.18 : 0.8 + Math.random() * 0.32);
-        const drag = 4.3 + Math.random() * 1.6;
-        const scatter = i === 0 ? 0 : (i === 1 ? side : -side) * (0.12 + Math.random() * 0.39);
-        const launch = angle + scatter;
-        const distance = reach * energy * (i === 0 ? 1 : i === 1 ? 0.72 : 0.47);
-        const impulse = (distance * drag) / (1 - Math.exp((-drag * lifetime) / 1000));
-        const vx = Math.cos(launch) * impulse + (velocity?.x ?? 0);
-        const vy = Math.sin(launch) * impulse * (aroundFace ? 0.72 : 1) + (velocity?.y ?? 0);
+        const shape = i === 2 ? "chip" : style;
+        const duration = lifetime * (0.86 + Math.random() * 0.25) * (i === 2 ? 1.24 : 1);
+        const scatter = launch + (Math.random() - 0.5) * (i === 0 ? 0.2 : 0.95);
+        const impulse = reach * energy * (shape === "spark" ? 20 : 14) * (1 - i * 0.19);
+        const dx = Math.cos(scatter) * impulse;
+        const dy = Math.sin(scatter) * impulse * (aroundFace ? 0.78 : 1);
+        const dz = -85 - Math.random() * 220;
+        // Rotate the impulse with the actual tilted side wall.
+        const v = pose ? rotateButtonVector(pose, dx, dy, dz) : { x: dx, y: dy, z: dz };
+        v.x += velocity?.x ?? 0;
+        v.y += velocity?.y ?? 0;
         const color = colors[(jet + i) % colors.length] ?? colors[0];
-        const size = glint
-          ? 11 + Math.random() * 6
-          : (i === 0 ? 3.35 : 2.25) + Math.random() * 0.85;
-        spawn(
-          event,
-          shape,
-          color,
-          from,
-          size,
-          flight(shape, vx, vy, gravity, duration, drag),
-          duration,
-        );
+        const size = (shape === "spark" ? 2.15 : 3.25) + Math.random() * 0.8;
+        const { frames, shadow } = debrisFlight(shape, from, v, duration);
+        if (shadow.length) spawn(event, "shadow", "#000", from, size, shadow, duration);
+        spawn(event, shape, color, from, size, frames, duration);
       }
     }
   }
