@@ -162,6 +162,20 @@ module.exports = async function checkFocus(page, baseURL) {
     .evaluate((element) => getComputedStyle(element).outlineStyle);
   ensure(pointerFileLabel === "none", "A pointer-focused file picker must not outline its label");
   await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.locator("#streak-reset-button").press("Enter");
+  ensure(
+    await page.locator("#streak-reset-details").evaluate((panel) => {
+      const rect = panel.getBoundingClientRect();
+      return panel.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + 8));
+    }),
+    "The game button must not cover the streak countdown",
+  );
+  await page.keyboard.press("Escape");
+  ensure(
+    await page.locator("#streak-reset-details").isHidden(),
+    "Escape must dismiss the countdown",
+  );
   await page.locator("#leave-local").click();
   await page.locator('#guest-nav [data-view="login"]').click();
   const form = await focus();
@@ -183,6 +197,8 @@ module.exports = async function checkFocus(page, baseURL) {
   );
   await page.keyboard.press("Tab");
   ensure(ring(await focus()), "Tab navigation inside forms must retain visible focus");
+  await page.locator(".back-button").press("Enter");
+  ensure((await focus()).id === "guest-click-button", "Back to game must focus the play button");
   return {
     browser: await page.evaluate(() => navigator.userAgent),
     origin: await page.evaluate(() => location.origin),

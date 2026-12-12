@@ -703,7 +703,10 @@ document.querySelectorAll<HTMLButtonElement>("[data-view]").forEach((button) => 
     const view = button.dataset.view;
     if (view === "home") {
       if (user) openGame();
-      else showHome();
+      else {
+        showHome();
+        guestClickButton.focus();
+      }
     } else if (view === "login" || view === "signup") show(view);
   });
 });
@@ -765,14 +768,39 @@ loginForm.addEventListener("submit", async (event) => {
   }
 });
 
+const signupPassword = $<HTMLInputElement>("#signup-password");
+const confirmation = $<HTMLInputElement>("#signup-password-confirmation");
+
+function passwordError(input: HTMLInputElement, target: string, message = "") {
+  $(target).textContent = message;
+  input.setAttribute("aria-invalid", String(!!message));
+  if (message) input.focus();
+}
+
+function clearPasswordErrors() {
+  passwordError(signupPassword, "#password-error");
+  passwordError(confirmation, "#confirmation-error");
+}
+signupPassword.addEventListener("input", clearPasswordErrors);
+confirmation.addEventListener("input", () => passwordError(confirmation, "#confirmation-error"));
+
 signupForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (authenticating || signingOut) return;
   showError("#signup-error", "");
   const form = new FormData(signupForm);
-  if (form.get("password") !== form.get("password_confirmation")) {
-    showError("#signup-error", "Passwords do not match.", true);
-    $<HTMLInputElement>("#signup-password-confirmation").focus();
+  clearPasswordErrors();
+  const password = String(form.get("password"));
+  if (new TextEncoder().encode(password).length > 72) {
+    passwordError(
+      signupPassword,
+      "#password-error",
+      "Use a shorter password. Some characters take more than one UTF-8 byte.",
+    );
+    return;
+  }
+  if (password !== form.get("password_confirmation")) {
+    passwordError(confirmation, "#confirmation-error", "Passwords do not match.");
     return;
   }
   setAuthenticating(true, signupForm);

@@ -26,6 +26,7 @@ const noticeNames = $("#achievement-notice-names");
 const live = $("#achievement-announcement");
 const game = $("#game-view");
 const nextMilestone = $("#next-click-milestone");
+const milestoneMeter = $<HTMLProgressElement>("#milestone-meter");
 const nextMilestoneName = $("#next-click-milestone-name");
 const nextMilestoneCount = $("#next-click-milestone-count");
 const spoilerKey = "goclick.achievements.reveal.v1";
@@ -107,7 +108,10 @@ for (const key of Object.keys(filters) as (keyof typeof filters)[]) {
     filter = key;
     filters[key].setAttribute("aria-pressed", "true");
     paintAchievementList();
-    if (list.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+    // Keep the first result below the sticky filters, even after a long scroll.
+    const tools = $(".achievement-tools");
+    const overlap = list.getBoundingClientRect().top - tools.getBoundingClientRect().bottom;
+    if (overlap < 0) window.scrollBy(0, overlap - 16);
   });
 }
 spoiler.addEventListener("change", () => {
@@ -202,6 +206,8 @@ export function renderAchievements(
   );
   nextMilestone.hidden = !milestone;
   if (milestone) {
+    milestoneMeter.max = milestone.meter.total;
+    milestoneMeter.value = milestone.meter.count;
     nextMilestoneName.textContent = milestone.name;
     nextMilestoneCount.textContent = t("outOf", {
       count: formatNumber(milestone.meter.count),

@@ -320,11 +320,15 @@
             </div>
           </div>
           <p class="home-signup">
-            <button class="text-link" type="button" data-view="login" data-i18n="signIn">
-              Sign in
+            <button class="button button-quiet" type="button" data-view="login">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="./icons.svg#login" /></svg
+              ><span data-i18n="signIn">Sign in</span>
             </button>
-            <button class="text-link" type="button" data-view="signup" data-i18n="createAccount">
-              Create account
+            <button class="button button-quiet" type="button" data-view="signup">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="./icons.svg#add-player" /></svg
+              ><span data-i18n="createAccount">Create account</span>
             </button>
           </p>
         </section>
@@ -455,7 +459,7 @@
                   autocomplete="new-password"
                   minlength="8"
                   maxlength="72"
-                  aria-describedby="password-hint"
+                  aria-describedby="password-hint password-error"
                   required
                 />
                 <button
@@ -470,10 +474,12 @@
               <p id="password-hint" class="field-hint">
                 At least 8 characters; maximum 72 UTF-8 bytes.
               </p>
+              <p id="password-error" class="field-error" role="alert"></p>
               <label for="signup-password-confirmation">Confirm password</label>
               <div class="password-field">
                 <input
                   id="signup-password-confirmation"
+                  aria-describedby="confirmation-error"
                   name="password_confirmation"
                   type="password"
                   autocomplete="new-password"
@@ -490,6 +496,7 @@
                   Show
                 </button>
               </div>
+              <p id="confirmation-error" class="field-error" role="alert"></p>
               <button
                 class="button button-block"
                 type="submit"
@@ -558,7 +565,7 @@
               </div>
               <p id="next-click-milestone" class="next-click-milestone" hidden>
                 <bdi id="next-click-milestone-name" lang="en"></bdi>
-                <span aria-hidden="true"> · </span>
+                <progress id="milestone-meter" aria-hidden="true" value="0" max="1"></progress>
                 <span id="next-click-milestone-count"></span>
               </p>
               <div class="button-stage">
@@ -933,7 +940,11 @@
         <div class="options-stack">
           <section class="options-section" aria-labelledby="sound-options-title">
             <div class="options-section-heading">
-              <h2 id="sound-options-title" data-i18n="soundHeading">Sound</h2>
+              <h2 id="sound-options-title">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <use href="./icons.svg#speaker" /></svg
+                ><span data-i18n="soundHeading">Sound</span>
+              </h2>
               <label class="options-checkbox">
                 <input id="sound-enabled" type="checkbox" />
                 <span data-i18n="sound">Sound effects</span>
@@ -968,7 +979,11 @@
             </div>
           </section>
           <section class="options-section" aria-labelledby="appearance-options-title">
-            <h2 id="appearance-options-title" data-i18n="appearance">Appearance</h2>
+            <h2 id="appearance-options-title">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="./icons.svg#motion" /></svg
+              ><span data-i18n="appearance">Appearance</span>
+            </h2>
             <div class="option-field">
               <label for="motion-setting" data-i18n="motionSetting">Motion</label>
               <select id="motion-setting">
@@ -981,7 +996,11 @@
         </div>
         <section class="options-section" aria-labelledby="offline-options-title">
           <div>
-            <h2 id="offline-options-title" data-i18n="offlinePlayHeading">Offline play</h2>
+            <h2 id="offline-options-title">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="./icons.svg#database" /></svg
+              ><span data-i18n="offlinePlayHeading">Offline play</span>
+            </h2>
             <p id="local-save-summary" class="field-hint"></p>
             <p id="offline-cache-status" class="field-hint" role="status" data-offline-feature></p>
           </div>

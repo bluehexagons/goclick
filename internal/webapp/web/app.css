@@ -178,6 +178,24 @@ button {
   border-color: transparent;
   color: var(--muted);
 }
+@media (min-width: 1024px) {
+  .header-play {
+    grid-template-columns: auto var(--header-control-width);
+  }
+  .header-icon:is(.achievement-nav, #options-button) {
+    display: flex;
+    width: auto;
+    padding-inline: 10px;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .header-icon:is(.achievement-nav, #options-button)::after {
+    content: attr(aria-label);
+    max-width: 160px;
+    overflow-wrap: anywhere;
+  }
+}
 .header-icon .icon {
   width: 21px;
   height: 21px;
@@ -301,8 +319,8 @@ button {
   z-index: 5;
   inset-block-start: calc(100% + 6px);
   inset-inline-end: 0;
-  width: min(13rem, 100%);
-  max-height: min(25rem, 65dvh, var(--language-menu-space, 100dvh));
+  width: min(14rem, 100vw - 40px);
+  max-height: var(--language-menu-space, 80dvh);
   overflow: auto;
   padding-block: 4px;
   border: 1px solid var(--line);
@@ -311,8 +329,8 @@ button {
   box-shadow: 0 8px 20px #0006;
 }
 #language-menu button {
-  min-height: 34px;
-  padding-block: 5px;
+  min-height: 42px;
+  padding-block: 7px;
   border: 0;
   background: transparent;
   --focus-offset: -2px;
@@ -410,8 +428,8 @@ main {
   }
 }
 .home {
-  min-height: 510px;
-  padding: 56px 0 32px;
+  min-height: clamp(510px, 80svh, 790px);
+  padding: 36px 0;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -434,11 +452,31 @@ main {
   margin: 16px 0 8px;
   line-height: 1.5;
 }
+.home .button-stage {
+  width: min(460px, 100%);
+  margin-block: 16px;
+  background: radial-gradient(ellipse closest-side, #ffc83d1a, transparent);
+}
+.home .button-rig {
+  width: clamp(260px, 35vw, 340px);
+}
+.home-signup .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 14px;
+}
+.home-signup .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
 .home-signup {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 8px 18px;
+  gap: 10px;
   font-size: 14px;
   color: var(--muted);
   margin-top: 12px;
@@ -466,13 +504,15 @@ main {
   margin: 0 0 15px;
 }
 .auth-layout {
-  padding: 32px 0 60px;
+  max-width: 470px;
+  margin-inline: auto;
+  padding: 16px 0 40px;
 }
 .back-button {
   color: var(--muted);
   min-height: 44px;
   padding: 0 10px;
-  margin: 0 0 20px -10px;
+  margin: 0 0 8px -10px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -488,12 +528,11 @@ main {
   border-radius: 18px;
 }
 .auth-card {
-  max-width: 470px;
-  margin: 0 auto;
-  padding: clamp(26px, 5vw, 42px);
+  padding: clamp(18px, 5vw, 32px);
 }
 .auth-card h1 {
-  font-size: 36px;
+  font-size: clamp(26px, 7vw, 34px);
+  overflow-wrap: anywhere;
 }
 .auth-symbol {
   width: 44px;
@@ -575,6 +614,17 @@ select:focus,
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
+}
+.field-error:not(:empty) {
+  color: var(--danger);
+  font-size: 13px;
+  margin: 8px 0 0;
+}
+.field-error:empty {
+  margin: 0;
+}
+.auth-card input[aria-invalid="true"] {
+  border-color: var(--danger);
 }
 .form-switch {
   color: var(--muted);
@@ -721,10 +771,16 @@ select:focus,
   margin-block-end: 4px;
 }
 .next-click-milestone {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
   margin: 6px 0 0;
   font-variant-numeric: tabular-nums;
 }
 .next-click-milestone bdi {
+  font-weight: 650;
   color: var(--gold);
 }
 .counter-value {
@@ -1242,6 +1298,11 @@ select:focus,
   translate: 0 var(--readout-offset, 0px);
   opacity: var(--readout-opacity, 1);
 }
+/* The translated readout creates a stacking context below the draggable button. */
+.game-readout:has(.streak-reset-details:not([hidden])) {
+  z-index: 5;
+  opacity: 1;
+}
 .last-click {
   opacity: var(--last-click-opacity, 1);
   transition: opacity 0.38s ease;
@@ -1261,6 +1322,12 @@ select:focus,
   margin: 0 0 16px;
 }
 .streak-panel {
+  justify-self: center;
+  max-width: 100%;
+  padding: 4px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #11172299;
   position: relative;
   display: flex;
   flex-wrap: wrap;
@@ -1581,6 +1648,9 @@ footer a {
     max-width: 18ch;
     white-space: normal;
   }
+  .home-signup .button {
+    padding-inline: 10px;
+  }
   .home {
     min-height: 475px;
     padding: 36px 0 24px;
@@ -1861,7 +1931,15 @@ body:has(.options-dialog[open]) {
   background: var(--panel-soft);
 }
 .options-section h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
+}
+.options-section h2 .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--gold);
 }
 .options-section-heading {
   display: flex;
@@ -2324,6 +2402,8 @@ select {
 }
 @media (max-width: 400px) {
   .streak-panel {
+    width: 100%;
+    padding-inline: 8px;
     flex-direction: column;
   }
   .streak-grid {
@@ -2360,7 +2440,7 @@ select {
   font: 600 13px var(--mono);
   white-space: nowrap;
 }
-#achievement-meter,
+:is(#achievement-meter, #milestone-meter),
 .achievement-card-progress progress {
   appearance: none;
   width: clamp(45px, 9vw, 112px);
@@ -2371,15 +2451,15 @@ select {
   background: #493d27;
   color: var(--gold);
 }
-#achievement-meter::-webkit-progress-bar,
+:is(#achievement-meter, #milestone-meter)::-webkit-progress-bar,
 .achievement-card-progress progress::-webkit-progress-bar {
   background: #493d27;
 }
-#achievement-meter::-webkit-progress-value,
+:is(#achievement-meter, #milestone-meter)::-webkit-progress-value,
 .achievement-card-progress progress::-webkit-progress-value {
   background: var(--gold);
 }
-#achievement-meter::-moz-progress-bar,
+:is(#achievement-meter, #milestone-meter)::-moz-progress-bar,
 .achievement-card-progress progress::-moz-progress-bar {
   background: var(--gold);
 }
@@ -2445,10 +2525,11 @@ select {
   border-radius: 10px;
 }
 .achievement-filters {
+  flex-wrap: wrap;
   gap: 5px;
 }
 .achievement-filters button {
-  min-height: 38px;
+  min-height: 42px;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 5px 11px;
@@ -2461,6 +2542,11 @@ select {
   color: #ffda80;
   background: #3a2d17;
   border-color: #816435;
+}
+@media (max-height: 480px) {
+  .achievement-tools {
+    position: static;
+  }
 }
 .achievement-spoilers {
   display: flex;
@@ -2603,6 +2689,9 @@ select {
   }
   .achievement-card > div {
     grid-column: 2;
+  }
+  .game-readout:has(.streak-reset-details:not([hidden])) + .achievement-notice {
+    visibility: hidden;
   }
   .achievement-notice {
     inset-block-end: 12px;

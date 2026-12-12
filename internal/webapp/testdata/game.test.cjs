@@ -166,6 +166,7 @@ async function harness(options = {}) {
   const globals = {
     console,
     Headers,
+    TextEncoder,
     AbortController,
     URL,
     URLSearchParams,
@@ -1113,6 +1114,27 @@ for (const kind of ["username", "email"]) {
   });
 }
 
+test("signup points to invalid passwords and clears feedback on correction", async () => {
+  const form = { password: "é".repeat(37), password_confirmation: "different" };
+  const h = await harness({ form });
+  h.context.show("signup");
+  const password = h.element("#signup-password");
+  const confirmation = h.element("#signup-password-confirmation");
+  await h.element("#signup-form").fire("submit");
+  assert.equal(h.document.activeElement, password);
+  assert.match(h.element("#password-error").textContent, /UTF-8/);
+  form.password = "é".repeat(36);
+  password.fire("input");
+  assert.equal(h.element("#password-error").textContent, "");
+  await h.element("#signup-form").fire("submit");
+  assert.equal(h.document.activeElement, confirmation);
+  assert.match(h.element("#confirmation-error").textContent, /do not match/);
+  confirmation.fire("input");
+  assert.equal(h.element("#confirmation-error").textContent, "");
+  assert.equal(confirmation.attributes.get("aria-invalid"), "false");
+  assert.deepEqual(h.requests, []);
+});
+
 for (const kind of ["login", "signup"]) {
   test(`${kind} rechecks the snapshot if the shared account changes after authentication`, async () => {
     const h = await harness();
@@ -1801,6 +1823,9 @@ test("older click replies cannot roll back a more recent score or earned badges"
 
 test("achievements use their own view and a pending unlock waits for gameplay", async () => {
   const h = await harness({ initialFetch: async () => response(game(24)), expectedCount: 24 });
+  const meter = h.element("#milestone-meter");
+  assert.equal(meter.value, 24);
+  assert.equal(meter.max, 25);
   const gameView = h.element("#game-view");
   const achievementView = h.element("#achievement-view");
   const button = h.element("#click-button");
@@ -1816,6 +1841,8 @@ test("achievements use their own view and a pending unlock waits for gameplay", 
 
   pending.resolve(response(counters(25)));
   await click;
+  assert.equal(meter.value, 25);
+  assert.equal(meter.max, 100);
   assert.equal(h.element("#achievement-count").textContent, "2 / 24");
   assert.equal(toast.hidden, true);
   h.fetch(async () => response(game(25)));
