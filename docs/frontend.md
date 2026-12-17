@@ -338,5 +338,7 @@ await page.evaluate(checkRendering);
 ```
 
 A mocked WebGL unit test cannot detect real shader precision differences.
-Report the tested engine/GPU and distinguish pixel checks from input, network,
+Some headless browsers, such as Firefox on a VM without a GPU, offer no WebGL
+context at all; the fixture then reports that instead of checking pixels, and
+the page falls back to the CSS button. Report the tested engine/GPU and distinguish pixel checks from input, network,
 and persistence checks when recording browser results.

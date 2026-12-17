@@ -597,7 +597,7 @@ async function openPlayer(id: string) {
       ["All-time clicks", number(player.clicks)],
       [
         "Day / month / year streak",
-        `${player.day_streak} / ${player.month_streak} / ${player.year_streak}`,
+        `${number(player.day_streak)} / ${number(player.month_streak)} / ${number(player.year_streak)}`,
       ],
       ["Last click", date(player.last_clicked_at)],
       ["Last recorded sign-in", date(player.last_sign_in_at)],

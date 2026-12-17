@@ -7,7 +7,9 @@
 module.exports = function checkButtonRendering() {
   const canvas = document.querySelector("#game-view .button-scene");
   const gl = canvas.getContext("webgl");
-  if (!gl || !canvas.parentElement.classList.contains("is-rendered"))
+  // Headless browsers without GPU or software rendering offer no context.
+  if (!gl) throw new Error("This browser provides no WebGL context; use one with WebGL");
+  if (!canvas.parentElement.classList.contains("is-rendered"))
     throw new Error("The WebGL button must be rendered before checking pixels");
   const program = gl.getParameter(gl.CURRENT_PROGRAM);
   const scalars = [
