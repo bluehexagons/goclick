@@ -18,6 +18,7 @@ import (
 	"net/mail"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -794,7 +795,11 @@ func (a *App) recoverPanic(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				a.logger.Error("request panic", "method", r.Method, "path", r.URL.Path, "panic", recovered)
+				if recovered == http.ErrAbortHandler {
+					// Let net/http abort the response without logging a stack.
+					panic(recovered)
+				}
+				a.logger.Error("request panic", "method", r.Method, "path", r.URL.Path, "panic", recovered, "stack", string(debug.Stack()))
 				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
 			}
 		}()

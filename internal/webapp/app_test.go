@@ -581,3 +581,32 @@ func readBody(t *testing.T, response *http.Response) string {
 	}
 	return string(body)
 }
+
+func TestRecoverPanicLogsStackAndPropagatesAbort(t *testing.T) {
+	var logs bytes.Buffer
+	app := &App{logger: slog.New(slog.NewTextHandler(&logs, nil))}
+	response := httptest.NewRecorder()
+	app.recoverPanic(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("unexpected state")
+	})).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/game", nil))
+	if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), "Internal server error") {
+		t.Fatalf("panic response %d %q", response.Code, response.Body.String())
+	}
+	if !strings.Contains(logs.String(), "unexpected state") || !strings.Contains(logs.String(), "stack=") {
+		t.Fatalf("panic log omitted value or stack: %s", logs.String())
+	}
+
+	logs.Reset()
+	defer func() {
+		if recovered := recover(); recovered != http.ErrAbortHandler {
+			t.Fatalf("abort panic = %v", recovered)
+		}
+		if logs.Len() != 0 {
+			t.Fatalf("abort was logged: %s", logs.String())
+		}
+	}()
+	app.recoverPanic(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic(http.ErrAbortHandler)
+	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/game", nil))
+	t.Fatal("abort panic was recovered")
+}
