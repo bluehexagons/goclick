@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -510,6 +511,84 @@ func TestAuditRejectsInvalidBounds(t *testing.T) {
 	for _, tc := range [][2]int{{0, 0}, {-1, 0}, {101, 0}, {10, -1}} {
 		if _, _, err := db.Audit(ctx, tc[0], tc[1]); err == nil {
 			t.Fatalf("Audit(%d, %d) succeeded, want error", tc[0], tc[1])
+		}
+	}
+}
+
+func TestVersionElevenBackupRestoreAndConcurrentUpgrade(t *testing.T) {
+	db, user := adminFixture(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	profile, _ := ParseClickSoundProfile("clack")
+	if _, err := db.IncrementWithClickFeedback(ctx, user.ID, now, 0, profile); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := db.Backup(ctx, t.TempDir(), "v11")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := sql.Open("sqlite", snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepareLegacyActivity(t, raw)
+	if _, err := raw.Exec(`PRAGMA user_version = 11`); err != nil {
+		raw.Close()
+		t.Fatal(err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	token := []byte("live session")
+	if err := db.CreateSession(ctx, token, user.ID, now.Add(time.Hour), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Restore(ctx, snapshot, t.TempDir(), user, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.UserBySession(ctx, token, now); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("v11 restore retained a live session: %v", err)
+	}
+	checkProgress := func(opened *Store) error {
+		counters, err := opened.CurrentCounters(ctx, user.ID)
+		if err != nil {
+			return err
+		}
+		if counters.Clicks != 1 || counters.SoundProfiles != profile {
+			return fmt.Errorf("v11 progress changed: clicks=%d profiles=%d", counters.Clicks, counters.SoundProfiles)
+		}
+		history, total, err := opened.Activity(ctx, ActivityFilter{UserID: user.ID}, 25, 0)
+		if err != nil {
+			return err
+		}
+		if total != 2 || len(history) != 2 || history[0].Action != "click" || history[1].Action != "signup" {
+			return fmt.Errorf("v11 activity changed: total=%d, history=%+v", total, history)
+		}
+		return nil
+	}
+	if err := checkProgress(db); err != nil {
+		t.Fatal(err)
+	}
+
+	const openers = 8
+	start := make(chan struct{})
+	results := make(chan error, openers)
+	for range openers {
+		go func() {
+			<-start
+			upgraded, err := Open(snapshot)
+			if err != nil {
+				results <- err
+				return
+			}
+			results <- errors.Join(checkProgress(upgraded), upgraded.Close())
+		}()
+	}
+	close(start)
+	for range openers {
+		if err := <-results; err != nil {
+			t.Error(err)
 		}
 	}
 }
