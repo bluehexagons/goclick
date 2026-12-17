@@ -109,7 +109,7 @@ func TestFrontendMarkupAvoidsInlineContentBlockedByPolicy(t *testing.T) {
 	}
 	scriptTag := regexp.MustCompile(`(?i)<script\b[^>]*>`)
 	scriptSource := regexp.MustCompile(`(?i)\ssrc\s*=`)
-	checked := 0
+	unchecked := map[string]bool{"web/index.html": true, "web/admin.html": true, "web/icons.svg": true, "web/achievement-icons.svg": true}
 	err := fs.WalkDir(webFiles, "web", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
@@ -121,7 +121,7 @@ func TestFrontendMarkupAvoidsInlineContentBlockedByPolicy(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		checked++
+		delete(unchecked, name)
 		for label, pattern := range blocked {
 			if match := pattern.Find(content); match != nil {
 				t.Errorf("%s contains a %s blocked by the Content-Security-Policy: %q", name, label, match)
@@ -137,8 +137,8 @@ func TestFrontendMarkupAvoidsInlineContentBlockedByPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if checked < 2 {
-		t.Fatalf("checked %d markup files, want the embedded HTML and SVG assets", checked)
+	for name := range unchecked {
+		t.Errorf("did not check %s", name)
 	}
 }
 
