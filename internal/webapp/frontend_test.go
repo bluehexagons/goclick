@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"path"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -91,6 +94,51 @@ func TestFrontendBrowserCompatibilityAssets(t *testing.T) {
 	}
 	if contentType := iconResponse.Header().Get("Content-Type"); contentType != "image/svg+xml" {
 		t.Fatalf("favicon Content-Type = %q, want %q", contentType, "image/svg+xml")
+	}
+}
+
+// The Content-Security-Policy allows only same-origin files, so browsers drop
+// inline styles, scripts and handlers in served markup. Firefox also applies
+// that to SVG sprites referenced by <use>, which silently changes their colors.
+func TestFrontendMarkupAvoidsInlineContentBlockedByPolicy(t *testing.T) {
+	blocked := map[string]*regexp.Regexp{
+		"style attribute":  regexp.MustCompile(`\sstyle\s*=`),
+		"style element":    regexp.MustCompile(`(?i)<style[\s>]`),
+		"event handler":    regexp.MustCompile(`(?i)\son[a-z]+\s*=`),
+		"javascript: link": regexp.MustCompile(`(?i)javascript:`),
+	}
+	scriptTag := regexp.MustCompile(`(?i)<script\b[^>]*>`)
+	scriptSource := regexp.MustCompile(`(?i)\ssrc\s*=`)
+	checked := 0
+	err := fs.WalkDir(webFiles, "web", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		if extension := path.Ext(name); extension != ".html" && extension != ".svg" {
+			return nil
+		}
+		content, err := fs.ReadFile(webFiles, name)
+		if err != nil {
+			return err
+		}
+		checked++
+		for label, pattern := range blocked {
+			if match := pattern.Find(content); match != nil {
+				t.Errorf("%s contains a %s blocked by the Content-Security-Policy: %q", name, label, match)
+			}
+		}
+		for _, tag := range scriptTag.FindAll(content, -1) {
+			if !scriptSource.Match(tag) {
+				t.Errorf("%s contains an inline script blocked by the Content-Security-Policy: %q", name, tag)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checked < 2 {
+		t.Fatalf("checked %d markup files, want the embedded HTML and SVG assets", checked)
 	}
 }
 

@@ -234,6 +234,12 @@ fallback uses the same SVG assets, which let pointer input pass through.
 [`background-grain.svg`](../internal/webapp/web/background-grain.svg) supplies
 the quieter page texture through a soft-light blend.
 
+Save served SVGs with presentation attributes such as `fill="#ffce7d"`, not
+`style` attributes or `<style>` elements. The Content-Security-Policy blocks
+inline styles, and Firefox applies that to sprites drawn through `<use>`, so a
+styled glyph falls back to black. Editors such as Inkscape write `style` by
+default; the Go frontend tests reject it.
+
 ## Local play and sharing
 
 Offline play has one local save slot. Options can download/import a
