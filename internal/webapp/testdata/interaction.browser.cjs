@@ -149,11 +149,25 @@ module.exports = async function checkInteraction(page, baseURL) {
   await page.locator("#close-options").click();
 
   const beforeSlowClick = Number(await clickCount.textContent());
+  const feedbackLayer = page.locator("#game-view .button-feedback-effects");
+  await feedbackLayer.evaluate((layer) => {
+    const observer = new MutationObserver((records) => {
+      const sawRing = records.some((record) =>
+        Array.from(record.addedNodes).some(
+          (node) =>
+            node instanceof Element && node.matches('[data-event="slow"][data-shape="ring"]'),
+        ),
+      );
+      if (sawRing) {
+        layer.dataset.sawSlowRing = "";
+        observer.disconnect();
+      }
+    });
+    observer.observe(layer, { childList: true });
+  });
   await page.locator("#click-button").press("Space");
-  await page
-    .locator('#game-view .button-feedback-effects [data-event="slow"][data-shape="ring"]')
-    .waitFor({ state: "attached" });
-  ensure(Number(await clickCount.textContent()) === beforeSlowClick + 1, "The click must be saved");
+  await clickCount.filter({ hasText: String(beforeSlowClick + 1) }).waitFor();
+  await feedbackLayer.and(page.locator("[data-saw-slow-ring]")).waitFor({ state: "attached" });
 
   await page.locator("#leave-local").click();
   await page.locator('#guest-nav [data-view="login"]').click();
