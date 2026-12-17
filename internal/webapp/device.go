@@ -13,20 +13,14 @@ import (
 // A device cookie marks a browser that has signed in to an account. Sign-in
 // attempts for that account from the browser use the cookie's own rate-limit
 // bucket, so failed attempts elsewhere cannot lock the owner out. The cookie
-// grants no access: the password is still checked. Its key exists only in
-// memory, so a restart returns every browser to the per-identifier bucket.
+// grants no access: the password is still checked. The database keeps its
+// signing key, so cookies stay valid across restarts.
 const (
 	deviceCookie      = "goclick_device"
 	devicePayloadSize = 8 + 8 + 16 // user ID, expiry, random nonce
 	deviceTokenSize   = devicePayloadSize + sha256.Size
 	deviceLimitPrefix = "login-device:"
 )
-
-func newDeviceKey() []byte {
-	key := make([]byte, 32)
-	rand.Read(key) // crypto/rand.Read does not return errors.
-	return key
-}
 
 func (a *App) deviceMAC(payload []byte) []byte {
 	mac := hmac.New(sha256.New, a.deviceKey)

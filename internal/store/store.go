@@ -50,7 +50,7 @@ type Counters struct {
 	SoundProfiles      ClickSoundProfiles
 }
 
-const schemaVersion = activitySchemaVersion
+const schemaVersion = serverKeySchemaVersion
 
 type schemaTable struct {
 	name    string
@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS admin_audit (
 	details TEXT NOT NULL,
 	occurred_at TEXT NOT NULL
 );
-`
+` + serverKeySchema
 
 func Open(path string) (*Store, error) {
 	if path == "" {

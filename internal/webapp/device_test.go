@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -149,4 +151,62 @@ func TestSessionRenewalRefreshesDeviceCookie(t *testing.T) {
 		}
 	}
 	t.Fatal("renewal did not refresh the device cookie")
+}
+
+func TestDeviceCookieSurvivesRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	start := func(path string) (*store.Store, *App) {
+		t.Helper()
+		database, err := store.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := New(database, Config{
+			Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+			passwordCost: bcrypt.MinCost,
+		})
+		if err != nil {
+			database.Close()
+			t.Fatal(err)
+		}
+		return database, app
+	}
+	database, app := start(path)
+	client := &http.Client{Transport: handlerTransport{handler: app.Handler()}}
+	response := jsonRequest(t, client, http.MethodPost, "http://goclick.test/api/auth/signup", map[string]string{"username": "restart_owner", "password": "password123"}, nil)
+	var issued *http.Cookie
+	for _, cookie := range response.Cookies() {
+		if cookie.Name == deviceCookie {
+			issued = cookie
+		}
+	}
+	var signedUp struct {
+		User struct {
+			ID string `json:"id"`
+		} `json:"user"`
+	}
+	decodeResponse(t, response, &signedUp)
+	if issued == nil {
+		t.Fatal("signup did not issue a device cookie")
+	}
+	userID, err := strconv.ParseInt(signedUp.User.ID, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	request := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	request.AddCookie(issued)
+	database, restarted := start(path)
+	defer database.Close()
+	if _, ok := restarted.knownDeviceLimitKey(request, userID); !ok {
+		t.Fatal("a restart invalidated the device cookie")
+	}
+	other, unrelated := start(filepath.Join(t.TempDir(), "other.db"))
+	defer other.Close()
+	if _, ok := unrelated.knownDeviceLimitKey(request, userID); ok {
+		t.Fatal("another database's server accepted the device cookie")
+	}
 }

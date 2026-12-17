@@ -79,7 +79,7 @@ func TestSchemaSixAchievementBackfillAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	prepareLegacyActivity(t, old)
-	if _, err := old.Exec(`DROP TABLE click_sound_profiles; DROP TABLE button_achievements; DROP TABLE click_achievements; PRAGMA user_version=6`); err != nil {
+	if _, err := old.Exec(`DROP TABLE server_keys; DROP TABLE click_sound_profiles; DROP TABLE button_achievements; DROP TABLE click_achievements; PRAGMA user_version=6`); err != nil {
 		old.Close()
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestButtonAchievementsSurviveNativeBackupRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	prepareLegacyActivity(t, old)
-	if _, err := old.Exec(`DROP TABLE click_sound_profiles; DROP TABLE button_achievements; PRAGMA user_version=7`); err != nil {
+	if _, err := old.Exec(`DROP TABLE server_keys; DROP TABLE click_sound_profiles; DROP TABLE button_achievements; PRAGMA user_version=7`); err != nil {
 		old.Close()
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ CREATE TABLE button_achievements (
 );
 INSERT INTO button_achievements SELECT user_id, earned FROM saved_button_achievements;
 DROP TABLE saved_button_achievements;
-DROP TABLE click_sound_profiles;
+DROP TABLE server_keys; DROP TABLE click_sound_profiles;
 PRAGMA user_version=%d;
 `, test.maxMask, test.version))
 			if closeErr := old.Close(); closeErr != nil {

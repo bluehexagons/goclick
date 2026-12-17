@@ -144,9 +144,9 @@ create these overlaps; existing accounts keep their identities.
   the account uses its own three-per-minute budget instead of the identifier's,
   so failed attempts from elsewhere cannot lock the owner out; the password is
   still checked. The cookie expires with the session lifetime and is refreshed
-  on renewal. Its signing key exists only in memory, so after a restart, or on
-  another instance, browsers share the identifier budget until they sign in
-  again.
+  on renewal. Its signing key is stored in the database, so cookies remain
+  valid across restarts and on every instance sharing the database. Rate-limit
+  buckets are still per process.
 - Strict body/header limits, HTTP timeouts, parameterized SQL, security headers,
   HSTS in HTTPS mode, and transactional counter updates reduce common abuse and
   consistency risks.
@@ -225,10 +225,12 @@ streak records. For older accounts, Go Click uses recorded clicks and saved
 streaks as evidence of past activity. Older offline saves have only their last
 click and streak counters for reconstructing this progress. Upgrades preserve
 accounts, sessions, counters, and archives. The panel accepts schema-2 through
-schema-12 backups. Schema 8 added persisted button interaction achievements.
+schema-13 backups. Schema 8 added persisted button interaction achievements.
 Schemas 9 and 10 expand their mask for click gestures and socket visits.
-Schema 11 added persisted click sound profiles (`click_sound_profiles`), and
-schema 12 added `sign_out` and `achievement` activity rows.
+Schema 11 added persisted click sound profiles (`click_sound_profiles`),
+schema 12 added `sign_out` and `achievement` activity rows, and schema 13 added
+`server_keys`, which holds the device-cookie signing key. Restore keeps the
+live key rather than importing it.
 
 See [`backups.md`](backups.md) for full SQLite backups, data checks,
 restore rehearsal, and session revocation during recovery. Deployment backups

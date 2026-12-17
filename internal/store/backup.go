@@ -141,6 +141,9 @@ func validateBackup(ctx context.Context, db *sql.DB) (int, error) {
 	if version < 11 {
 		delete(expected, "click_sound_profiles")
 	}
+	if version < serverKeySchemaVersion {
+		delete(expected, "server_keys")
+	}
 	if version < activitySchemaVersion {
 		if version >= 3 {
 			expected["player_activity"] = "table:" + strings.Join(strings.Fields(legacyPlayerActivityDDL), " ")

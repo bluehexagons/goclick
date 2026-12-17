@@ -143,6 +143,12 @@ func New(database *store.Store, config Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	keyContext, cancelKey := context.WithTimeout(context.Background(), 10*time.Second)
+	deviceKey, err := database.LoginDeviceKey(keyContext)
+	cancelKey()
+	if err != nil {
+		return nil, fmt.Errorf("load login device key: %w", err)
+	}
 
 	app := &App{
 		clicksPerMinute:   config.ClicksPerMinute,
@@ -156,7 +162,7 @@ func New(database *store.Store, config Config) (*App, error) {
 		logger:            config.Logger,
 		now:               config.Now,
 		dummyHash:         dummyHash,
-		deviceKey:         newDeviceKey(),
+		deviceKey:         deviceKey,
 		static:            frontend.static,
 		publicAssets:      frontend.public,
 		backupDir:         config.BackupDir,

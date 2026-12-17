@@ -120,12 +120,12 @@ Ordinary admin JSON responses never include password hashes or session digests.
 
 **Export database** downloads a consistent SQLite snapshot made with
 [SQLite's `VACUUM INTO`](https://www.sqlite.org/lang_vacuum.html).
-The file includes password hashes, session digests, users, counters, archive
-rows, achievement progress, player activity, and audit history. Store this
-recovery artifact privately.
+The file includes password hashes, session digests, the key that signs
+sign-in device cookies, users, counters, archive rows, achievement progress,
+player activity, and audit history. Store this recovery artifact privately.
 
 **Restore a database** accepts a full Go Click SQLite snapshot from schema
-versions 2 through 12, up to 128 MiB. Enter the current administrator's password
+versions 2 through 13, up to 128 MiB. Enter the current administrator's password
 and type `RESTORE` to confirm. Password attempts are
 rate limited. JSON endpoints retain their 8 KiB body limit; restore uses a
 separately bounded multipart upload. Rails databases and JSON exports are no

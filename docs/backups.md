@@ -45,7 +45,7 @@ printf 'Verified backup: %s\n' "$backup"
 The checks require `integrity_check` to return exactly `ok` and
 `foreign_key_check` to return no rows. [Integrity checks do not check foreign
 keys](https://www.sqlite.org/pragma.html#pragma_integrity_check), so both matter.
-The current schema version is 12. Upgrading from versions 3–11 rebuilds the
+The current schema version is 13. Upgrading from versions 3–11 rebuilds the
 activity table and its indexes in a transaction, so allow extra disk space
 for the table copy and the WAL during startup.
 Row counts and integrity checks do not prove
@@ -134,10 +134,11 @@ Never delete or move WAL sidecars while any database connection is open.
 The admin panel also supports restore without replacing the live database file.
 It pauses this server's HTTP requests, validates the staged upload, saves a
 pre-restore snapshot, and copies known data columns into the trusted schema in
-one transaction. Existing audit history is retained, and all sessions are
-revoked. A failed transaction leaves live data intact. Snapshots from schema
-versions 2 through 12 are supported and must contain an administrator. Other
-service instances and other database writers must be stopped before panel recovery.
+one transaction. Existing audit history is retained, all sessions are
+revoked, and the live device-cookie signing key is kept. A failed transaction
+leaves live data intact. Snapshots from schema versions 2 through 13 are
+supported and must contain an administrator. Other service instances and other
+database writers must be stopped before panel recovery.
 See [administration](administration.md) for password verification, upload limits,
 and recovery-snapshot locations. The stopped-service procedure above remains
 available when no administrator can sign in.

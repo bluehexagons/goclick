@@ -39,6 +39,9 @@ func allSchemaTables(version int) []schemaTable {
 	if version >= 11 {
 		tables = append(tables, soundProfileSchemaTable)
 	}
+	if version >= serverKeySchemaVersion {
+		tables = append(tables, serverKeySchemaTable)
+	}
 	return tables
 }
 
