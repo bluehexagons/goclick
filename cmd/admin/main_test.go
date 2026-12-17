@@ -48,6 +48,29 @@ func TestOperatorPasswordCommandDoesNotGrantAccessOrExposeSecrets(t *testing.T) 
 	if status := runWithInput(append(args, "-revoke"), strings.NewReader(password), &out, &errOut); status != 2 {
 		t.Fatal("accepted combined role/password mutation")
 	}
+
+	// Character devices such as terminals are refused; redirected files work.
+	device, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer device.Close()
+	errOut.Reset()
+	if status := runWithInput(args, device, &out, &errOut); status != 2 || !strings.Contains(errOut.String(), "terminal") {
+		t.Fatalf("read a password from a character device: %d %s", status, errOut.String())
+	}
+	file := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(file, []byte("file-supplied-password\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	redirected, err := os.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer redirected.Close()
+	if status := runWithInput(args, redirected, &out, &errOut); status != 0 {
+		t.Fatalf("redirected password file %d: %s", status, errOut.String())
+	}
 }
 
 func TestBootstrapAdminCommand(t *testing.T) {

@@ -35,8 +35,9 @@ single line on stdin (8–72 bytes) without changing the admin role; it revokes
 the user's sessions and is audited as `password_set`. The tool refuses to create
 a new database at a mistyped path.
 
-The command reads stdin to end of input and does not hide terminal echo. To
-type a password without echo or shell history, read it into a variable first:
+The command reads stdin to end of input and refuses a terminal, which would
+show the password as it is typed. To type a password without echo or shell
+history, read it into a variable first:
 
 ```bash
 IFS= read -rs password && printf '%s\n' "$password" |

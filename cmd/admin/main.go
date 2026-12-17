@@ -56,6 +56,14 @@ func runWithInput(args []string, input io.Reader, out, errOut io.Writer) int {
 	}
 	var password string
 	if *passwordStdin {
+		// A terminal would show the password as it is typed and wait for
+		// end of input after the line, so require piped input.
+		if file, ok := input.(*os.File); ok {
+			if info, err := file.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+				fmt.Fprintln(errOut, "Refusing to read a password typed at a terminal, which would show it. Pipe it to stdin; see docs/administration.md.")
+				return 2
+			}
+		}
 		// Read before opening the database so interactive entry neither holds
 		// the database open nor consumes the operation deadline.
 		scanner := bufio.NewScanner(input)
