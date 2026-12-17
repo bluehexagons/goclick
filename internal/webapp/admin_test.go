@@ -52,7 +52,7 @@ func adminTestApp(t *testing.T) (*App, *store.Store, *http.Client, int64) {
 	if response.StatusCode != 200 {
 		t.Fatalf("admin login = %d %s", response.StatusCode, readBody(t, response))
 	}
-	if response.Cookies()[0].MaxAge != int((180 * 24 * time.Hour).Seconds()) {
+	if sessionCookieOf(t, response).MaxAge != int((180 * 24 * time.Hour).Seconds()) {
 		t.Fatal("admin session did not receive the normal inactivity window")
 	}
 	response.Body.Close()
@@ -173,10 +173,10 @@ func TestAdminAccountActivityRecordsExplicitSignOutOnce(t *testing.T) {
 	response := jsonRequest(t, player, "POST", baseURL+"/api/auth/signup", map[string]string{
 		"username": "signout_player", "password": "password123",
 	}, nil)
-	if response.StatusCode != http.StatusCreated || len(response.Cookies()) != 1 {
+	if response.StatusCode != http.StatusCreated {
 		t.Fatalf("signup = %d: %s", response.StatusCode, readBody(t, response))
 	}
-	cookie := response.Cookies()[0]
+	cookie := sessionCookieOf(t, response)
 	session := map[string]string{"Cookie": cookie.Name + "=" + cookie.Value}
 	var created struct{ User publicUserResponse }
 	decodeResponse(t, response, &created)

@@ -31,7 +31,7 @@ func TestAccountClickAndLogoutFlow(t *testing.T) {
 	if response.StatusCode != http.StatusCreated {
 		t.Fatalf("signup status = %d, body = %s", response.StatusCode, readBody(t, response))
 	}
-	if len(response.Cookies()) != 1 || !response.Cookies()[0].HttpOnly {
+	if !sessionCookieOf(t, response).HttpOnly {
 		t.Fatal("signup did not set an HttpOnly session cookie")
 	}
 	response.Body.Close()
@@ -514,10 +514,15 @@ func testServer(t *testing.T) (string, *http.Client) {
 
 type handlerTransport struct {
 	handler http.Handler
+	// remoteAddr defaults to 192.0.2.1:12345.
+	remoteAddr string
 }
 
 func (transport handlerTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	request.RemoteAddr = "192.0.2.1:12345"
+	if transport.remoteAddr != "" {
+		request.RemoteAddr = transport.remoteAddr
+	}
 	recorder := httptest.NewRecorder()
 	transport.handler.ServeHTTP(recorder, request)
 	return recorder.Result(), nil
@@ -570,6 +575,25 @@ func decodeResponse(t *testing.T, response *http.Response, target any) {
 	if err := json.NewDecoder(response.Body).Decode(target); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// sessionCookieOf returns the session cookie a response set. Sign-in, signup
+// and renewal also refresh the device cookie; any other cookie fails the test.
+func sessionCookieOf(t *testing.T, response *http.Response) *http.Cookie {
+	t.Helper()
+	var session *http.Cookie
+	for _, cookie := range response.Cookies() {
+		switch {
+		case cookie.Name == sessionCookie && session == nil:
+			session = cookie
+		case cookie.Name != deviceCookie:
+			t.Fatalf("response set unexpected cookie %q", cookie.Name)
+		}
+	}
+	if session == nil {
+		t.Fatal("response did not set a session cookie")
+	}
+	return session
 }
 
 func readBody(t *testing.T, response *http.Response) string {

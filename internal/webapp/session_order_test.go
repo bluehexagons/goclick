@@ -89,7 +89,7 @@ func TestLateSessionResponsesPreserveNewLogin(t *testing.T) {
 			origin, _ := url.Parse("http://goclick.test/")
 			jar, _ := cookiejar.New(nil)
 			jar.SetCookies(origin, signedIn.Result().Cookies())
-			fresh := signedIn.Result().Cookies()[0]
+			fresh := sessionCookieOf(t, signedIn.Result())
 			freshRaw, err := base64.RawURLEncoding.DecodeString(fresh.Value)
 			if err != nil {
 				t.Fatal(err)

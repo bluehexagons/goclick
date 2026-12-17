@@ -52,10 +52,10 @@ func TestActivePlayersAndAdminsStaySignedInAcrossOriginalExpiry(t *testing.T) {
 			jar, _ := cookiejar.New(nil)
 			client := &http.Client{Jar: jar, Transport: handlerTransport{handler: app.Handler()}}
 			response := jsonRequest(t, client, "POST", "https://goclick.test/api/auth/login", map[string]string{"username": user.Username, "password": "password123"}, nil)
-			if response.StatusCode != http.StatusOK || len(response.Cookies()) != 1 {
+			if response.StatusCode != http.StatusOK {
 				t.Fatalf("login status=%d", response.StatusCode)
 			}
-			original := response.Cookies()[0]
+			original := sessionCookieOf(t, response)
 			response.Body.Close()
 			if original.MaxAge != int(lifetime.Seconds()) || !original.Secure || !original.HttpOnly || original.SameSite != http.SameSiteStrictMode {
 				t.Fatal("login cookie lost persistence or cookie protections")
@@ -78,10 +78,10 @@ func TestActivePlayersAndAdminsStaySignedInAcrossOriginalExpiry(t *testing.T) {
 				}
 				response = jsonRequest(t, client, "POST", "https://goclick.test/api/auth/renew", nil, map[string]string{"X-GoClick-User-ID": strconv.FormatInt(user.ID, 10)})
 				response.Body.Close()
-				if response.StatusCode != http.StatusOK || len(response.Cookies()) != 1 {
-					t.Fatalf("explicit renewal failed: status=%d cookies=%d", response.StatusCode, len(response.Cookies()))
+				if response.StatusCode != http.StatusOK {
+					t.Fatalf("explicit renewal failed: status=%d", response.StatusCode)
 				}
-				renewed := response.Cookies()[0]
+				renewed := sessionCookieOf(t, response)
 				if renewed.Value != original.Value || !renewed.Expires.Equal(now.Add(lifetime)) || renewed.MaxAge != int(lifetime.Seconds()) || !renewed.HttpOnly || !renewed.Secure || renewed.SameSite != http.SameSiteStrictMode {
 					t.Fatal("cookie was not extended with the same session token and protections")
 				}
@@ -125,8 +125,8 @@ func TestExistingShortAdminCookieIsExtendedOnUse(t *testing.T) {
 	request.Header.Set("X-GoClick-User-ID", strconv.FormatInt(id, 10))
 	response = httptest.NewRecorder()
 	app.Handler().ServeHTTP(response, request)
-	cookies := response.Result().Cookies()
-	if response.Code != http.StatusOK || len(cookies) != 1 || cookies[0].Value != value || !cookies[0].Expires.Equal(now.Add(180*24*time.Hour)) {
+	cookie := sessionCookieOf(t, response.Result())
+	if response.Code != http.StatusOK || cookie.Value != value || !cookie.Expires.Equal(now.Add(180*24*time.Hour)) {
 		t.Fatalf("legacy admin session was not upgraded in place: status=%d", response.Code)
 	}
 }
@@ -142,7 +142,7 @@ func TestSessionRenewalRequiresCurrentIdentity(t *testing.T) {
 	}
 	response := jsonRequest(t, client, "POST", "http://goclick.test/api/auth/renew", nil, map[string]string{"X-GoClick-User-ID": strconv.FormatInt(id, 10)})
 	response.Body.Close()
-	if response.StatusCode != http.StatusOK || len(response.Cookies()) != 1 {
+	if response.StatusCode != http.StatusOK || sessionCookieOf(t, response).MaxAge <= 0 {
 		t.Fatalf("current identity could not renew: %d", response.StatusCode)
 	}
 }

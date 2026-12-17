@@ -78,6 +78,7 @@ type App struct {
 	userLimiter       *limiter
 	healthLimiter     *limiter
 	dummyHash         []byte
+	deviceKey         []byte
 	static            fs.FS
 	publicAssets      map[string]frontendAsset
 	backupDir         string
@@ -155,6 +156,7 @@ func New(database *store.Store, config Config) (*App, error) {
 		logger:            config.Logger,
 		now:               config.Now,
 		dummyHash:         dummyHash,
+		deviceKey:         newDeviceKey(),
 		static:            frontend.static,
 		publicAssets:      frontend.public,
 		backupDir:         config.BackupDir,
@@ -307,6 +309,7 @@ func (a *App) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.setSessionCookie(w, raw, expires, now)
+	a.setDeviceCookie(w, user.ID, now)
 	writeJSON(w, http.StatusCreated, map[string]any{"user": publicUser(user)})
 }
 
@@ -339,15 +342,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		invalidCredentials(w)
 		return
 	}
-	if ok, retry := a.authLimiter.allow("login-id:"+strings.ToLower(identifier), 3, time.Minute); !ok {
-		rateLimited(w, retry)
-		return
-	}
 
-	if !a.acquirePasswordSlot(w, r) {
-		return
-	}
-	defer a.releasePasswordSlot()
 	var user store.User
 	var err error
 	switch payload.IdentifierType {
@@ -365,6 +360,23 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "find login user", err)
 		return
 	}
+	// Attempts share a per-identifier budget unless this browser has already
+	// signed in to the account, so others cannot lock its owner out.
+	limitKey := "login-id:" + strings.ToLower(identifier)
+	if err == nil {
+		if deviceKey, ok := a.knownDeviceLimitKey(r, user.ID); ok {
+			limitKey = deviceKey
+		}
+	}
+	if ok, retry := a.authLimiter.allow(limitKey, 3, time.Minute); !ok {
+		rateLimited(w, retry)
+		return
+	}
+
+	if !a.acquirePasswordSlot(w, r) {
+		return
+	}
+	defer a.releasePasswordSlot()
 	passwordOK := bcrypt.CompareHashAndPassword(hash, []byte(payload.Password)) == nil
 	if err != nil || !passwordOK {
 		invalidCredentials(w)
@@ -378,6 +390,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "start login session", err)
 		return
 	}
+	a.setDeviceCookie(w, user.ID, a.now())
 	writeJSON(w, http.StatusOK, map[string]any{"user": publicUser(user)})
 }
 
@@ -671,7 +684,9 @@ func (a *App) renewSession(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, _, _ := rawSessionToken(r) // requireUser already validated this token.
 	expires := r.Context().Value(sessionExpiryContextKey).(time.Time)
-	a.setSessionCookie(w, raw, expires, a.now())
+	now := a.now()
+	a.setSessionCookie(w, raw, expires, now)
+	a.setDeviceCookie(w, user.ID, now)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

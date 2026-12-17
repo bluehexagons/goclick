@@ -190,7 +190,7 @@ func TestSigningInRotatesPreviousSession(t *testing.T) {
 	if response.StatusCode != http.StatusCreated {
 		t.Fatalf("signup status = %d", response.StatusCode)
 	}
-	oldCookie := response.Cookies()[0]
+	oldCookie := sessionCookieOf(t, response)
 	response.Body.Close()
 	response = jsonRequest(t, client, "POST", baseURL+"/api/auth/login", map[string]string{
 		"username": "rotate_user", "password": "password123",

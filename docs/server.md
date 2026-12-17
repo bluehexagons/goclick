@@ -43,7 +43,9 @@ For a remaining legacy installation, use the pinned intermediate release in
 ## API
 
 Authentication uses a random, hashed server-side session in an `HttpOnly`,
-`SameSite=Strict` cookie.
+`SameSite=Strict` cookie. Login, signup and renewal also set a signed
+`goclick_device` cookie with the same protections; it marks a browser that has
+signed in to an account and grants no access on its own.
 
 JSON identifiers (`id` and `user_id`) are decimal strings so clients preserve
 the full positive 64-bit range, including IDs from restored databases. Counters
@@ -137,6 +139,14 @@ create these overlaps; existing accounts keep their identities.
   separate in-memory rate-limit buckets. Login, signup, and admin password
   checks add stricter buckets on top of the general request limit. Add
   proxy-level limits for multi-instance deployments.
+- Login allows five attempts per client IP every 20 seconds and three per
+  identifier per minute. A browser holding a valid `goclick_device` cookie for
+  the account uses its own three-per-minute budget instead of the identifier's,
+  so failed attempts from elsewhere cannot lock the owner out; the password is
+  still checked. The cookie expires with the session lifetime and is refreshed
+  on renewal. Its signing key exists only in memory, so after a restart, or on
+  another instance, browsers share the identifier budget until they sign in
+  again.
 - Strict body/header limits, HTTP timeouts, parameterized SQL, security headers,
   HSTS in HTTPS mode, and transactional counter updates reduce common abuse and
   consistency risks.
