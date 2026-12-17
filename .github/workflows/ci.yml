@@ -10,9 +10,10 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -28,7 +29,7 @@ jobs:
       - run: test -z "$(gofmt -l .)"
       - run: go mod verify
       - name: Check reachable Go vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: Smoke-test basaltwater.json build and runtime contract
         shell: bash
         run: |
@@ -58,7 +59,7 @@ jobs:
             ./.basaltwater/bin/goclick >"$smoke_dir/server.log" 2>&1 &
           server_pid=$!
           for _ in {1..30}; do
-            if curl --fail --silent http://127.0.0.1:18080/up | grep -q '"status":"ok"'; then
+            if body="$(curl --fail --silent http://127.0.0.1:18080/up)" && [[ "$body" == *'"status":"ok"'* ]]; then
               exit 0
             fi
             if ! kill -0 "$server_pid" 2>/dev/null; then

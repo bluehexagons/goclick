@@ -22,4 +22,5 @@ data/*
 .env.*
 backups
 goclick
+goclick-admin
 node_modules
