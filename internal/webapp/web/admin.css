@@ -342,10 +342,13 @@ td .secondary {
   font-size: 11px;
   margin-bottom: 12px;
 }
-.storage-details dd {
+.storage-details dd:not(.storage-note) {
   margin: 0 0 9px;
   font: 20px var(--mono);
   overflow-wrap: anywhere;
+}
+.storage-details .storage-note {
+  margin: 0;
 }
 .storage-details small {
   display: block;
@@ -401,10 +404,6 @@ td .secondary {
 }
 .restore-card .operation-format {
   color: var(--danger);
-}
-.restore-card > .account-note {
-  margin-top: 0;
-  border-top: 0;
 }
 .upload-specs {
   display: flex;

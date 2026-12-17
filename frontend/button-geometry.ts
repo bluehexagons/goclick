@@ -98,7 +98,7 @@ export function groundShadow(x: number, y: number, z: number) {
   return { x: x + (x + 280) * projection, y: y + (y + 350) * projection };
 }
 
-export const holdDuration = 10_000;
+const holdDuration = 10_000;
 export const holdBeat = 2_000;
 
 export function holdLighting(elapsed: number) {

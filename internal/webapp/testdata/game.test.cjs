@@ -606,6 +606,32 @@ for (const leave of ["visibility", "blur"]) {
   }
 }
 
+test("a read retried while hidden is superseded once the tab becomes visible again", async () => {
+  const h = await harness({ production: true });
+  const first = deferred(),
+    hiddenRetry = deferred(),
+    visibleRead = deferred();
+  const reads = [first, hiddenRetry, visibleRead];
+  let index = 0;
+  h.fetch(() => reads[index++].promise);
+  h.window.fire("focus");
+  h.document.hidden = true;
+  h.document.fire("visibilitychange");
+  first.resolve(response(game(11)));
+  await settle();
+  assert.equal(index, 2);
+  h.document.hidden = false;
+  h.document.fire("visibilitychange");
+  h.window.fire("focus");
+  hiddenRetry.resolve(response(game(77, { id: "1", username: "stale_player" })));
+  await settle();
+  assert.equal(index, 3);
+  visibleRead.resolve(response(game(4, { id: "2", username: "fresh_player" })));
+  await settle();
+  assert.equal(h.element("#nav-username").textContent, "fresh_player");
+  assert.equal(h.element("#click-count").textContent, "4");
+});
+
 test("an initial snapshot also rechecks identity after returning to the loading tab", async () => {
   const initial = deferred();
   const h = await harness({

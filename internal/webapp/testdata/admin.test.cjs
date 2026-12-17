@@ -170,14 +170,14 @@ for (const [load, control, rows, initial, latest] of [
 ]) {
   test(`${load} keeps the newest filter when responses arrive out of order`, async () => {
     const pending = [];
-    const { context, element } = harness(() => {
+    const { element } = harness(() => {
       const request = deferred();
       pending.push(request);
       return request.promise;
     });
     const request = (value) => {
       element(control).value = value;
-      if (load === "loadPlayers") return context.loadPlayers();
+      if (load === "loadPlayers") return element("#player-search").submit();
       element("#activity-view").value = "summary";
       return element("#activity-filter").submit();
     };
@@ -382,4 +382,58 @@ test("oversized restore is rejected before upload without hiding the dashboard",
   assert.equal(requests, 0);
   assert.match(element("#restore-status").textContent, /Go Click SQLite backup up to 128 MiB/);
   assert.equal(element("#dashboard-body").hidden, false);
+});
+
+test("player refresh ignores unsubmitted search edits", async () => {
+  const requests = [];
+  const { context, element } = harness(async (url) => {
+    requests.push(url);
+    return response({ items: [], total: 0 });
+  });
+  element("#search").value = "submitted";
+  await element("#player-search").submit();
+  element("#search").value = "draft";
+  await context.loadPlayers();
+  assert.deepEqual(requests, [
+    "/api/admin/players?page=1&q=submitted&sort=recent",
+    "/api/admin/players?page=1&q=submitted&sort=recent",
+  ]);
+});
+
+test("access denial hides refresh and clears admin error", async () => {
+  const { context, element } = harness(async () => response({ error: "Expired" }, 401));
+  element("#admin-error").textContent = "Previous error";
+  await assert.rejects(context.loadPlayers());
+  assert.equal(element("#dashboard-body").hidden, true);
+  assert.equal(element("#access-error").hidden, false);
+  assert.equal(element("#refresh").hidden, true);
+  assert.equal(element("#admin-error").textContent, "");
+});
+
+test("post-restore 401 does not unhide access error", async () => {
+  const { context, element } = harness(async (url) => {
+    if (url === "/api/admin/backups/restore")
+      return response({ users: 1, entities: 0, recovery_backup: "pre.db" });
+    return response({ error: "Expired" }, 401);
+  });
+  element("#restore-file").files = [{ size: 128 }];
+  element("#restore-password").value = "fixture-password";
+  element("#restore-confirmation").value = "RESTORE";
+  await element("#restore-form").submit();
+  assert.equal(element("#restore-success").hidden, false);
+  await assert.rejects(context.request("/api/admin/overview"));
+  assert.equal(element("#access-error").hidden, true);
+  assert.equal(element("#refresh").hidden, true);
+});
+
+test("admin 429 normalizes HTTP-date Retry-After headers", async () => {
+  const future = new Date(Date.now() + 12_000).toUTCString();
+  const { context } = harness(async () => ({
+    ...response({ error: "Slow down" }, 429),
+    headers: { get: (name) => (name === "Retry-After" ? future : null) },
+  }));
+  await assert.rejects(
+    context.request("/api/admin/overview"),
+    /^Error: Try again in \d+ seconds?\.$/,
+  );
 });

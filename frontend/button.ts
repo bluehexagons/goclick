@@ -754,8 +754,9 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
   }
 
   function startThoughtHold() {
-    if (!isSurpriseLabel()) return;
+    if (!isSurpriseLabel() || clickBlocked()) return;
     const timer = window.setTimeout(() => {
+      if (clickBlocked()) return;
       announceThought(true);
       animate();
     }, thoughtHoldDuration);
@@ -1014,7 +1015,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
         : { x: current.x, y: current.y };
       particles.emit(state, {
         ...point,
-        direction: warning ? Math.PI / 2 : state === "slow" ? undefined : -Math.PI / 2,
+        direction: warning ? Math.PI / 2 : undefined,
       });
     }
     if (!powered || !affectFace) return;
@@ -1127,7 +1128,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tactile
     releaseAchievements = earned;
     activatingRelease = true;
     try {
-      echoSurpriseLabel(pointer?.bounds);
+      if (!clickBlocked()) echoSurpriseLabel(pointer?.bounds);
       // Preserve the releasing pointer's coordinates, even for non-primary
       // fingers. One controlled activation per release; native clicks are suppressed.
       const event = pointer?.event;

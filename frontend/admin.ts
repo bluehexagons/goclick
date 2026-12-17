@@ -1,6 +1,11 @@
 import "./focus.js";
 import "./interaction.js";
-import { request as sendRequest, requestError, jsonOptions } from "./http.js";
+import {
+  request as sendRequest,
+  requestError,
+  jsonOptions,
+  retryAfterMilliseconds,
+} from "./http.js";
 import type { RequestOptions } from "./http.js";
 import { required as $ } from "./dom.js";
 import { parseStoredTimestamp } from "./timestamp.js";
@@ -67,10 +72,23 @@ let playersPage = 1,
   detailActivityPage = 1,
   detailEntityPage = 1;
 let selectedPlayer: string | null = null;
+let playerFilter = { q: "", sort: "recent" };
 let activityFilter: { view: ActivityView; userID: string } = { view: "summary", userID: "" };
 let detailGeneration = 0,
-  restoring = false;
+  refreshGeneration = 0,
+  restoring = false,
+  restored = false,
+  exporting = false,
+  accessDenied = false;
 const pendingReads = new Map<string, AbortController>();
+function abortReads(includeDetails: boolean, keepSignal?: AbortSignal) {
+  for (const [key, controller] of pendingReads) {
+    if (controller.signal === keepSignal) continue;
+    if (!includeDetails && key.startsWith("detail-")) continue;
+    controller.abort();
+    pendingReads.delete(key);
+  }
+}
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className = "",
@@ -108,8 +126,15 @@ function notice(selector: string, text: string, error = false) {
   element.hidden = !text;
   element.classList.toggle("notice-error", error);
 }
-function denyAccess() {
+function denyAccess(triggerSignal?: AbortSignal) {
+  if (restored) return;
+  accessDenied = true;
+  abortReads(true, triggerSignal);
+  refreshGeneration++;
+  detailGeneration++;
+  notice("#admin-error", "");
   $("#dashboard-body").hidden = true;
+  $<HTMLButtonElement>("#refresh").hidden = true;
   $("#access-error").hidden = false;
   $<HTMLDialogElement>("#player-dialog").close();
 }
@@ -129,9 +154,11 @@ async function request<T>(
       (error.status === 401 ||
         (error.status === 403 && error.message === "Administrator access required"))
     )
-      denyAccess();
-    if (error.status === 429 && error.retryAfter)
-      error.message = `Try again in ${error.retryAfter} seconds.`;
+      denyAccess(options.signal ?? undefined);
+    if (error.status === 429 && error.retryAfter) {
+      const seconds = Math.ceil(retryAfterMilliseconds(error.retryAfter) / 1000);
+      error.message = `Try again in ${seconds} second${seconds === 1 ? "" : "s"}.`;
+    }
     throw error;
   }
 }
@@ -209,6 +236,7 @@ function pager(
   }
 }
 function report(error: unknown) {
+  if (restored || accessDenied) return;
   notice("#admin-error", requestError(error).message, true);
 }
 function reportDetail(selector: string, generation: number, error: unknown) {
@@ -228,9 +256,10 @@ function activityURL(view: ActivityView, userID: string, page: number, limit?: n
 }
 async function loadOverview() {
   const [stats, recent] = await Promise.all([
-    request<Overview>("/api/admin/overview"),
-    request<Page<Activity>>(activityURL("summary", "", 1, 6)),
+    latestRead<Overview>("overview", "/api/admin/overview"),
+    latestRead<Page<Activity>>("overview-activity", activityURL("summary", "", 1, 6)),
   ]);
+  if (!stats || !recent) return;
   $("#metric-players").textContent = number(stats.players);
   $("#metric-admins").textContent =
     `${number(stats.admins)} administrator${stats.admins === 1 ? "" : "s"}`;
@@ -243,17 +272,23 @@ async function loadOverview() {
   const max = Math.max(1, ...stats.daily_clicks.map((day) => day.clicks));
   for (const day of stats.daily_clicks) {
     const column = node("div", "chart-column");
-    column.setAttribute("aria-label", `${day.date}: ${number(day.clicks)} clicks`);
+    column.setAttribute("role", "listitem");
+    const label = node(
+      "span",
+      "visually-hidden",
+      `${day.date}: ${number(day.clicks)} ${day.clicks === 1 ? "click" : "clicks"}`,
+    );
     const track = node("div", "chart-track");
+    track.setAttribute("aria-hidden", "true");
     const bar = node("div", "chart-bar");
     bar.style.height = `${(day.clicks / max) * 100}%`;
     if (day.clicks > 0) bar.style.minHeight = "3px";
     track.append(bar);
-    column.append(
-      node("span", "chart-value", number(day.clicks)),
-      track,
-      node("span", "chart-date", day.date.slice(5)),
-    );
+    const value = node("span", "chart-value", number(day.clicks));
+    value.setAttribute("aria-hidden", "true");
+    const shortDate = node("span", "chart-date", day.date.slice(5));
+    shortDate.setAttribute("aria-hidden", "true");
+    column.append(label, value, track, shortDate);
     chart.append(column);
   }
   const feed = $("#recent-activity");
@@ -276,10 +311,11 @@ async function loadOverview() {
 }
 async function loadPlayers() {
   const page = playersPage,
+    { q, sort } = playerFilter,
     query = new URLSearchParams({
       page: String(page),
-      q: $<HTMLInputElement>("#search").value.trim(),
-      sort: $<HTMLSelectElement>("#sort").value,
+      q,
+      sort,
     });
   const data = await latestRead<Page<AdminPlayer>>("players", `/api/admin/players?${query}`);
   if (!data) return;
@@ -362,8 +398,9 @@ async function loadAudit() {
   });
 }
 async function loadStorage() {
-  const data = await request<StorageStats>("/api/admin/storage"),
-    snapshots = data.recovery_snapshots;
+  const data = await latestRead<StorageStats>("storage", "/api/admin/storage");
+  if (!data) return;
+  const snapshots = data.recovery_snapshots;
   $("#storage-database").textContent = bytes(data.database_bytes);
   $("#storage-reusable").textContent = `${bytes(data.reusable_bytes)} reusable pages`;
   $("#storage-activity").textContent = number(data.activity_records);
@@ -398,9 +435,11 @@ async function loadBackups() {
   await Promise.all([loadStorage(), loadAudit()]);
 }
 async function refreshAfterOperation() {
+  if (restored || accessDenied) return;
   try {
     await loadBackups();
   } catch (caught) {
+    if (restored || accessDenied) return;
     const error = requestError(caught);
     notice(
       "#admin-error",
@@ -410,10 +449,12 @@ async function refreshAfterOperation() {
   }
 }
 async function refresh() {
-  if (restoring) return;
+  if (restoring || restored || accessDenied) return;
+  const generation = ++refreshGeneration;
   notice("#admin-error", "");
-  $<HTMLButtonElement>("#refresh").disabled = true;
-  $<HTMLButtonElement>("#refresh").textContent = "Refreshing…";
+  const refreshButton = $<HTMLButtonElement>("#refresh");
+  refreshButton.disabled = true;
+  refreshButton.textContent = "Refreshing…";
   try {
     await {
       overview: loadOverview,
@@ -421,17 +462,20 @@ async function refresh() {
       activity: loadActivity,
       backups: loadBackups,
     }[tab]();
-    $("#updated-at").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+    if (generation === refreshGeneration && !restoring && !restored && !accessDenied)
+      $("#updated-at").textContent = `Updated ${new Date().toLocaleTimeString()}`;
   } catch (caught) {
-    const error = requestError(caught);
-    report(error);
+    if (generation === refreshGeneration) report(caught);
   } finally {
-    $<HTMLButtonElement>("#refresh").disabled = false;
-    $<HTMLButtonElement>("#refresh").textContent = "Refresh data";
+    if (generation === refreshGeneration && !restoring && !restored && !accessDenied) {
+      refreshButton.disabled = false;
+      refreshButton.textContent = "Refresh data";
+    }
   }
 }
 function selectTab(next: Tab) {
-  if (restoring) return;
+  if (restoring || restored || accessDenied) return;
+  abortReads(false);
   tab = next;
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tab]")) {
     if (button.dataset.tab === tab) button.setAttribute("aria-current", "page");
@@ -610,8 +654,10 @@ function busy(form: HTMLFormElement, state: boolean, label: string) {
 }
 $<HTMLFormElement>("#export-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (restoring) return;
+  if (restoring || exporting || restored || accessDenied) return;
   const form = event.currentTarget as HTMLFormElement;
+  exporting = true;
+  $<HTMLButtonElement>("button[type=submit]", $("#restore-form")).disabled = true;
   busy(form, true, "Preparing backup…");
   notice("#export-status", "Creating a consistent snapshot…");
   const password = $<HTMLInputElement>("#export-password").value;
@@ -639,12 +685,15 @@ $<HTMLFormElement>("#export-form").addEventListener("submit", async (event) => {
     const error = requestError(caught);
     notice("#export-status", error.message, true);
   } finally {
+    exporting = false;
+    if (!restoring)
+      $<HTMLButtonElement>("button[type=submit]", $("#restore-form")).disabled = false;
     busy(form, false, "Download backup");
   }
 });
 $<HTMLFormElement>("#restore-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (restoring) return;
+  if (restoring || exporting || restored || accessDenied) return;
   const form = event.currentTarget as HTMLFormElement;
   const file = $<HTMLInputElement>("#restore-file").files?.[0];
   if (!file || file.size > 128 * 1024 * 1024) {
@@ -657,6 +706,13 @@ $<HTMLFormElement>("#restore-form").addEventListener("submit", async (event) => 
   data.append("backup", file);
   $<HTMLInputElement>("#restore-password").value = "";
   restoring = true;
+  abortReads(true);
+  refreshGeneration++;
+  detailGeneration++;
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tab]"))
+    button.disabled = true;
+  $<HTMLButtonElement>("#refresh").disabled = true;
+  $<HTMLButtonElement>("button[type=submit]", $("#export-form")).disabled = true;
   busy(form, true, "Restoring…");
   notice(
     "#restore-status",
@@ -668,6 +724,10 @@ $<HTMLFormElement>("#restore-form").addEventListener("submit", async (event) => 
       method: "POST",
       body: data,
     });
+    restored = true;
+    abortReads(true);
+    notice("#admin-error", "");
+    $("#access-error").hidden = true;
     $("#dashboard-body").hidden = true;
     $("#restore-success").hidden = false;
     $("#restore-summary").textContent =
@@ -685,6 +745,15 @@ $<HTMLFormElement>("#restore-form").addEventListener("submit", async (event) => 
     );
   } finally {
     restoring = false;
+    if (!restored && !accessDenied) {
+      for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tab]"))
+        button.disabled = false;
+      const refreshButton = $<HTMLButtonElement>("#refresh");
+      refreshButton.disabled = false;
+      refreshButton.textContent = "Refresh data";
+      if (!exporting)
+        $<HTMLButtonElement>("button[type=submit]", $("#export-form")).disabled = false;
+    }
     busy(form, false, "Restore database");
   }
 });
@@ -701,7 +770,12 @@ $<HTMLButtonElement>("#refresh").addEventListener("click", refresh);
 $<HTMLFormElement>("#player-search").addEventListener("submit", (event) => {
   event.preventDefault();
   playersPage = 1;
-  loadPlayers().catch(report);
+  playerFilter = {
+    q: $<HTMLInputElement>("#search").value.trim(),
+    sort: $<HTMLSelectElement>("#sort").value || "recent",
+  };
+  notice("#admin-error", "");
+  return loadPlayers().catch(report);
 });
 $<HTMLFormElement>("#activity-filter").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -757,4 +831,4 @@ $<HTMLDialogElement>("#player-dialog").addEventListener("close", () => {
   }
 })();
 
-export { request, loadPlayers, loadActivity };
+export { request, loadPlayers };

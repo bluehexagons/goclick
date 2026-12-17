@@ -120,6 +120,7 @@
                 <div
                   id="daily-chart"
                   class="daily-chart"
+                  role="list"
                   aria-label="Daily clicks over the last seven days"
                 ></div>
                 <p class="field-hint">
@@ -235,22 +236,28 @@
                 <div>
                   <dt>Database allocation</dt>
                   <dd id="storage-database">—</dd>
-                  <small id="storage-reusable">Loading allocation…</small>
+                  <dd class="storage-note">
+                    <small id="storage-reusable">Loading allocation…</small>
+                  </dd>
                 </div>
                 <div>
                   <dt>Player activity</dt>
                   <dd id="storage-activity">—</dd>
-                  <small id="storage-oldest-activity">Loading history…</small>
+                  <dd class="storage-note">
+                    <small id="storage-oldest-activity">Loading history…</small>
+                  </dd>
                 </div>
                 <div>
                   <dt>Audit history</dt>
                   <dd id="storage-audit">—</dd>
-                  <small>Administrative events</small>
+                  <dd class="storage-note"><small>Administrative events</small></dd>
                 </div>
                 <div>
                   <dt>Recovery snapshots</dt>
                   <dd id="storage-snapshots">—</dd>
-                  <small id="storage-snapshot-detail">Loading local snapshots…</small>
+                  <dd class="storage-note">
+                    <small id="storage-snapshot-detail">Loading local snapshots…</small>
+                  </dd>
                 </div>
               </dl>
               <div id="storage-warning" class="notice" role="status" hidden></div>

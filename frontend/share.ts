@@ -25,7 +25,7 @@ function currentSiteUrl(): string {
   return url.pathname === "/" ? url.origin : url.href;
 }
 
-export function formatShareText(
+function formatShareText(
   counters: Counters,
   local: boolean,
   options: ShareOptions,

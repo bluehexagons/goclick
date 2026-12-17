@@ -113,6 +113,8 @@ let signingOut = false;
 let authenticating = false;
 let clickGeneration = 0;
 let identityEpoch = 0;
+let away = document.hidden;
+let leaveLocalGeneration = 0;
 let counterLoad: Promise<void> | null = null;
 let counterLoadOwner: object | null = null;
 let refreshQueued = false;
@@ -671,6 +673,10 @@ window.addEventListener("online", () => {
   refreshGame();
 });
 function resumeGame() {
+  if (away && !document.hidden) {
+    away = false;
+    identityEpoch++;
+  }
   if (cooldownUntil) paintCooldown();
   showAchievementNotices();
   // Cookies are shared across tabs. Even a brief switch can change accounts;
@@ -678,16 +684,25 @@ function resumeGame() {
   refreshGame();
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) identityEpoch++;
-  else resumeGame();
+  if (document.hidden) {
+    away = true;
+    identityEpoch++;
+  } else resumeGame();
 });
-window.addEventListener("blur", () => identityEpoch++);
+window.addEventListener("blur", () => {
+  away = true;
+  identityEpoch++;
+});
 window.addEventListener("focus", () => {
   if (isPlayerView()) paintReset(true);
   resumeGame();
 });
 window.addEventListener("pageshow", (event) => {
-  if (event.persisted) refreshGame();
+  if (event.persisted) {
+    identityEpoch++;
+    away = document.hidden;
+    refreshGame();
+  }
 });
 
 function handleExpiredSession() {
@@ -841,6 +856,7 @@ logoutButton.addEventListener("click", async () => {
     gameReady = false;
     setUser(null);
     showHome();
+    guestClickButton.focus();
   } catch {
     showGameError("signOutError", true);
   } finally {
@@ -925,11 +941,12 @@ async function recordButtonAchievement(interaction: ButtonInteraction) {
 
 clickButton.addEventListener("click", async (event) => {
   if (currentView !== "game" || clickButton.disabled) return;
-  paintButtonLanguage(buttonLanguage.click(performance.now(), currentLanguage()));
   const controller = tactileButtons.get(clickButton);
   const earned = controller?.clickAchievements ?? 0;
   const sound = controller?.releaseSound;
   if (localMode) {
+    if (!gameReady || localSaveReplacing || pendingClicks >= maxPendingClicks) return;
+    paintButtonLanguage(buttonLanguage.click(performance.now(), currentLanguage()));
     await clickLocal(event, earned, sound);
     return;
   }
@@ -946,6 +963,7 @@ clickButton.addEventListener("click", async (event) => {
     clickFeedback.showCooldown(clickButton, event);
     return;
   }
+  paintButtonLanguage(buttonLanguage.click(performance.now(), currentLanguage()));
   if (pendingClicks === 0) {
     showError("#game-error", "");
     clickBatchFailed = false;
@@ -1219,6 +1237,7 @@ document
   .forEach((button) => button.addEventListener("click", () => startLocalGame()));
 $<HTMLButtonElement>("#leave-local").addEventListener("click", async () => {
   if (offlineOnly || hasPendingProgress() || localSaveReplacing || authenticating) return;
+  const leave = ++leaveLocalGeneration;
   let remembered = true;
   try {
     gameSettings.setMode("online");
@@ -1231,10 +1250,14 @@ $<HTMLButtonElement>("#leave-local").addEventListener("click", async () => {
   resetClickState();
   renderCounters({}, true);
   await boot(true);
+  if (localMode || leave !== leaveLocalGeneration) return;
   if (!remembered) {
     updateOptions();
     optionsNotice("backOnlineVisit", true);
-    optionsDialog.showModal();
+    if (!optionsDialog.open) optionsDialog.showModal();
+  } else if (!optionsDialog.open) {
+    if (currentView === "home") guestClickButton.focus();
+    else if (currentView === "game" && !clickButton.disabled) clickButton.focus();
   }
 });
 async function clickLocal(
@@ -1433,4 +1456,4 @@ if (offlineOnly) {
   });
 }
 
-export { show, setUser, openGame, refreshGame, startLocalGame };
+export { show, openGame, refreshGame, startLocalGame };

@@ -532,6 +532,7 @@
           data-i18n-aria-label="game"
           hidden
         >
+          <h1 class="visually-hidden" data-i18n="game">Play Go Click</h1>
           <button
             id="leave-immersion"
             class="button button-quiet immersion-exit"
@@ -726,11 +727,7 @@
                 data-i18n-aria-label="streakLabel"
               >
                 <h2 class="streak-heading" data-i18n="streaks">Streaks</h2>
-                <div
-                  class="streak-grid"
-                  aria-label="Click streaks"
-                  data-i18n-aria-label="streakLabel"
-                >
+                <div class="streak-grid">
                   <article class="streak-card">
                     <button
                       id="streak-reset-button"
@@ -1207,14 +1204,7 @@
         The total includes all clicks in the current save.
       </p>
       <label class="share-preview-label" for="share-text" data-i18n="preview">Preview</label>
-      <textarea
-        id="share-text"
-        rows="4"
-        readonly
-        aria-label="Stats to share"
-        data-i18n-aria-label="statsToShare"
-        spellcheck="false"
-      ></textarea>
+      <textarea id="share-text" rows="4" readonly spellcheck="false"></textarea>
       <div class="share-dialog-actions">
         <button id="copy-share-text" class="button button-quiet" type="button" data-i18n="copyText">
           Copy text
