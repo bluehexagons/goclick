@@ -57,9 +57,11 @@ function harness(reducedMotion = true, withPower = false, withReadout = false) {
     fire(type, values) {
       return this.dispatchEvent(new Event(type, values));
     }
-    append(child) {
-      child.parent = this;
-      this.children.push(child);
+    append(...children) {
+      for (const child of children) {
+        child.parent = this;
+        this.children.push(child);
+      }
     }
     attributes = new Map();
     getAttribute(name) {
@@ -416,6 +418,7 @@ test("Hold that Thought saves on a translated release after two seconds", () => 
 test("translated holds light the face and reserve the brightest flash and sparks for the award", () => {
   const h = harness(false);
   const layer = h.stage.children.find((child) => child.className === "button-effects");
+  const feedback = h.stage.children.find((child) => child.className === "button-feedback-effects");
   const saw = (event, shape) =>
     layer.children.some(
       (particle) => particle.dataset.event === event && particle.dataset.shape === shape,
@@ -442,7 +445,9 @@ test("translated holds light the face and reserve the brightest flash and sparks
   assert.equal(saw("thoughtAward", "spark"), false);
   assert.equal(h.clicks.length, 0);
   h.button.fire("keyup", { key: " " });
-  assert.equal(saw("thought", "chip"), true);
+  assert.ok(
+    feedback.children.some((p) => p.dataset.event === "thought" && p.dataset.shape === "chip"),
+  );
   assert.equal(
     h.stage.children.some((child) => child.className === "thought-echo"),
     true,
@@ -850,6 +855,7 @@ test("a sideways rebound sheds sparks from the side left behind", () => {
 test("impact and reply particles keep separate colors and stay within the layer budget", () => {
   const h = harness(false);
   const layer = h.stage.children.find((child) => child.className === "button-effects");
+  const feedback = h.stage.children.find((child) => child.className === "button-feedback-effects");
   h.button.click();
   const sparks = layer.children.filter((particle) => particle.dataset.event === "release");
   assert.deepEqual(
@@ -862,28 +868,36 @@ test("impact and reply particles keep separate colors and stay within the layer 
   assert.equal(layer.childElementCount, beforeReply, "ordinary replies leave the lettering clear");
   const originalColor = sparks[0].props.get("--particle-color");
   h.controller.respond("pending");
-  assert.ok(layer.children.every((particle) => particle.dataset.event !== "pending"));
+  assert.equal(feedback.childElementCount, 0, "pending and ordinary replies emit no particles");
   h.controller.respond("slow", {
     milliseconds: 800,
     origin: { x: 0.25, y: -0.25 },
     affectFace: false,
   });
-  const ring = layer.children.find((particle) => particle.dataset.shape === "ring");
+  const ring = feedback.children.find((particle) => particle.dataset.shape === "ring");
   assert.equal(ring.dataset.event, "slow");
   assert.equal(ring.props.get("left"), "calc(50% + 170px)");
   assert.equal(ring.props.get("top"), "calc(50% + -72.5px)");
   assert.equal(h.stage.dataset.response, "pending");
+  h.controller.respond("error");
+  assert.ok(feedback.children.some((particle) => particle.dataset.event === "error"));
+  assert.ok(feedback.children.every((particle) => particle.dataset.shape !== "shadow"));
+  assert.ok(
+    layer.children.every((particle) => !["slow", "error"].includes(particle.dataset.event)),
+  );
   assert.equal(sparks[0].props.get("--particle-color"), originalColor);
   for (let i = 0; i < 20; i++) h.button.click();
-  assert.ok(layer.childElementCount <= 144);
+  assert.ok(layer.childElementCount + feedback.childElementCount <= 144);
   assert.equal(sparks[0].animationCancelled, true);
   h.controller.reset();
   assert.equal(layer.childElementCount, 0);
+  assert.equal(feedback.childElementCount, 0);
 });
 
 test("cooldown uses only warning particles even when the button is unpowered", () => {
   const h = harness(false, true);
   const layer = h.stage.children.find((child) => child.className === "button-effects");
+  const feedback = h.stage.children.find((child) => child.className === "button-feedback-effects");
   h.button.setAttribute("aria-disabled", "true");
   h.pointer("pointerdown", 1);
   assert.equal(h.stage.classes.has("is-pressed"), true);
@@ -905,7 +919,7 @@ test("cooldown uses only warning particles even when the button is unpowered", (
   assert.equal(layer.childElementCount, before);
   h.controller.respond("limited");
   assert.ok(
-    layer.children.some((p) => p.dataset.event === "limited" && p.dataset.shape === "ring"),
+    feedback.children.some((p) => p.dataset.event === "limited" && p.dataset.shape === "ring"),
   );
   assert.equal(h.stage.dataset.response, undefined);
 });
@@ -917,7 +931,8 @@ test("reduced motion acknowledges with static color and reset clears stale respo
   assert.equal(h.rig.props.get("--glow-intensity"), "0.176");
   assert.equal(h.rig.props.get("--glow-color"), "rgb(255 125 120)");
   assert.equal(
-    h.stage.children.find((child) => child.className === "button-effects").childElementCount,
+    h.stage.children.find((child) => child.className === "button-feedback-effects")
+      .childElementCount,
     0,
   );
   h.controller.reset();

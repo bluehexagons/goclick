@@ -1269,14 +1269,19 @@ select:focus,
 .button-stage:not(.is-rendered) .click-button:disabled {
   filter: saturate(0.55) brightness(0.85);
 }
-/* Use the same camera as the button. Composite the debris behind the
-   moving solid and its shadow, including when the CSS fallback is active. */
-.button-effects {
+/* Both layers share the button's camera, including in the CSS fallback. */
+.button-effects,
+.button-feedback-effects {
   position: absolute;
   inset: 0;
-  z-index: 0;
   perspective: 850px;
   pointer-events: none;
+}
+.button-effects {
+  z-index: 0;
+}
+.button-feedback-effects {
+  z-index: 3;
 }
 .button-particle {
   position: absolute;

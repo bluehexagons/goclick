@@ -18,6 +18,7 @@ interface Burst {
   style: "spark" | "dust" | "chip";
   spray?: 1 | 2 | 3;
   ring?: boolean;
+  foreground?: boolean;
 }
 
 const gold = ["#ffaf48", "#ed6a28", "#ffa336"] as const;
@@ -31,7 +32,7 @@ const bursts = {
   rebound: { jets: 7, spray: 3, reach: 88, lifetime: 202, colors: gold, style: "spark" },
   unpowered: { jets: 5, reach: 22, lifetime: 245, colors: steel, style: "dust" },
   hold: { jets: 4, reach: 20, lifetime: 145, colors: mint, style: "chip" },
-  thought: { jets: 5, reach: 28, lifetime: 190, colors: violet, style: "chip" },
+  thought: { jets: 5, reach: 28, lifetime: 190, colors: violet, style: "chip", foreground: true },
   thoughtAward: {
     jets: 8,
     spray: 3,
@@ -40,8 +41,23 @@ const bursts = {
     colors: ["#bcddff", "#7dd6f7", "#a9b9ff"],
     style: "spark",
   },
-  slow: { jets: 4, reach: 24, lifetime: 180, colors: violet, style: "chip", ring: true },
-  error: { jets: 5, reach: 31, lifetime: 210, colors: ["#ff9679", "#fc797b"], style: "chip" },
+  slow: {
+    jets: 4,
+    reach: 24,
+    lifetime: 180,
+    colors: violet,
+    style: "chip",
+    ring: true,
+    foreground: true,
+  },
+  error: {
+    jets: 5,
+    reach: 31,
+    lifetime: 210,
+    colors: ["#ff9679", "#fc797b"],
+    style: "chip",
+    foreground: true,
+  },
   limited: {
     jets: 3,
     reach: 20,
@@ -49,6 +65,7 @@ const bursts = {
     colors: ["#ffbf80", "#e5975d"],
     style: "chip",
     ring: true,
+    foreground: true,
   },
   boot: { jets: 6, spray: 3, reach: 53, lifetime: 181, colors: mint, style: "spark" },
   drain: { jets: 5, reach: 16, lifetime: 295, colors: ["#f9bb82", "#b96d52"], style: "dust" },
@@ -162,10 +179,13 @@ export function debrisFlight(shape: Shape, from: Vector, velocity: Vector, lifet
 }
 
 export function createButtonParticles(stage: HTMLElement) {
-  const layer = document.createElement("div");
-  layer.className = "button-effects";
-  layer.setAttribute("aria-hidden", "true");
-  stage.append(layer);
+  const debrisLayer = document.createElement("div");
+  debrisLayer.className = "button-effects";
+  debrisLayer.setAttribute("aria-hidden", "true");
+  const feedbackLayer = document.createElement("div");
+  feedbackLayer.className = "button-feedback-effects";
+  feedbackLayer.setAttribute("aria-hidden", "true");
+  stage.append(debrisLayer, feedbackLayer);
   const active = new Map<HTMLElement, Animation>();
 
   function remove(node: HTMLElement) {
@@ -177,6 +197,7 @@ export function createButtonParticles(stage: HTMLElement) {
   }
 
   function spawn(
+    layer: HTMLElement,
     event: ParticleEvent,
     style: Shape | "ring" | "shadow",
     color: string,
@@ -203,9 +224,19 @@ export function createButtonParticles(stage: HTMLElement) {
   function emit(event: ParticleEvent, { x, y, pose, direction, velocity }: Source) {
     if (motionPreference.matches || document.hidden || !stage.clientWidth || !stage.clientHeight)
       return;
-    const { jets, reach, lifetime, colors, style, ring, spray = 1 }: Burst = bursts[event];
-    const chips = spray === 3 || style === "chip" ? jets : 0;
-    const limit = maxParticles - jets * spray - chips - Number(Boolean(ring));
+    const {
+      jets,
+      reach,
+      lifetime,
+      colors,
+      style,
+      ring,
+      spray = 1,
+      foreground,
+    }: Burst = bursts[event];
+    const layer = foreground ? feedbackLayer : debrisLayer;
+    const shadows = !foreground && (spray === 3 || style === "chip") ? jets : 0;
+    const limit = maxParticles - jets * spray - shadows - Number(Boolean(ring));
     while (active.size > limit) {
       const oldest = active.keys().next().value;
       if (!oldest) break;
@@ -213,6 +244,7 @@ export function createButtonParticles(stage: HTMLElement) {
     }
     if (ring) {
       spawn(
+        layer,
         event,
         "ring",
         colors[0],
@@ -252,8 +284,9 @@ export function createButtonParticles(stage: HTMLElement) {
         const color = colors[(jet + i) % colors.length] ?? colors[0];
         const size = (shape === "spark" ? 2.15 : 3.25) + Math.random() * 0.8;
         const { frames, shadow } = debrisFlight(shape, from, v, duration);
-        if (shadow.length) spawn(event, "shadow", "#000", from, size, shadow, duration);
-        spawn(event, shape, color, from, size, frames, duration);
+        if (!foreground && shadow.length)
+          spawn(debrisLayer, event, "shadow", "#000", from, size, shadow, duration);
+        spawn(layer, event, shape, color, from, size, frames, duration);
       }
     }
   }

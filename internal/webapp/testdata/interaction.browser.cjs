@@ -33,7 +33,8 @@ module.exports = async function checkInteraction(page, baseURL) {
   );
 
   await page.locator("#guest-click-button").click();
-  await page.getByText("Continuing offline.", { exact: true }).waitFor();
+  const clickCount = page.locator("#click-count");
+  await clickCount.filter({ hasText: /^1$/ }).waitFor();
   ensure(
     await page.locator("#game-view .button-effects").evaluate((layer) => {
       const stage = layer.parentElement;
@@ -47,6 +48,18 @@ module.exports = async function checkInteraction(page, baseURL) {
       );
     }),
     "Debris must share the camera and stay behind the WebGL and fallback buttons",
+  );
+  ensure(
+    await page.locator("#game-view .button-feedback-effects").evaluate((layer) => {
+      const stage = layer.parentElement;
+      const feedback = getComputedStyle(layer);
+      const aboveButton = [".button-face", ".button-scene", ".button-power"].every(
+        (selector) =>
+          Number(feedback.zIndex) > Number(getComputedStyle(stage.querySelector(selector)).zIndex),
+      );
+      return aboveButton && feedback.pointerEvents === "none";
+    }),
+    "Response particles must appear above the button without intercepting input",
   );
   const button = await page.locator("#click-button").boundingBox();
   await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
@@ -132,7 +145,16 @@ module.exports = async function checkInteraction(page, baseURL) {
     .dblclick({ position: { x: 12, y: 10 } });
   ensure((await selection()).length > 0, "Technical help must remain copyable");
   await page.evaluate(() => window.getSelection().removeAllRanges());
+  await page.locator("#simulated-ping").selectOption("800");
   await page.locator("#close-options").click();
+
+  const beforeSlowClick = Number(await clickCount.textContent());
+  await page.locator("#click-button").press("Space");
+  await page
+    .locator('#game-view .button-feedback-effects [data-event="slow"][data-shape="ring"]')
+    .waitFor({ state: "attached" });
+  ensure(Number(await clickCount.textContent()) === beforeSlowClick + 1, "The click must be saved");
+
   await page.locator("#leave-local").click();
   await page.locator('#guest-nav [data-view="login"]').click();
   await page.locator("#login-identifier").fill("example_player");

@@ -175,6 +175,8 @@ they bounce against the backplate. The browser interpolates 3D keyframes
 under the same 850 px perspective as the button. The debris layer stays
 behind both the WebGL and CSS versions of the button. Fast and saved
 replies light the inlays without emitting more particles at the cursor.
+Slow, failed, and throttled clicks show feedback above the face at the
+original impact point, including on keyboard activation.
 
 A saved +1 moves a few pixels and fades in place. Save failures stay at the impact point.
 Fast saves give a short flash while slower replies build and fade more slowly.
