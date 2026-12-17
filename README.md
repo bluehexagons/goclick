@@ -32,8 +32,8 @@ Use the Go server to host accounts and save progress across devices. See the
 
 ## Test
 
-For frontend changes, use Node.js 24.22.3+ within 24.x or 26.13.1+ within 26.x.
-Both are LTS lines. `.nvmrc` selects Node 24.22.3. Tooling versions are locked
+For frontend changes, use Node.js 24.24.0+ within 24.x or 26.15.0+ within 26.x.
+Both are LTS lines. `.nvmrc` selects Node 24.24.0. Tooling versions are locked
 in `package-lock.json`:
 
 ```bash
