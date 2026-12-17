@@ -95,3 +95,40 @@ func TestBootstrapRejectsMissingDatabaseAndAmbiguousSelector(t *testing.T) {
 		t.Fatal("accepted ambiguous selectors")
 	}
 }
+
+type readerFunc func([]byte) (int, error)
+
+func (read readerFunc) Read(p []byte) (int, error) { return read(p) }
+
+func TestOperatorPasswordDeadlineStartsAfterInput(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := db.CreateUser(context.Background(), "slow_typist", nil, "locked hash", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	input := strings.NewReader("slowly-typed-password\n")
+	finished := false
+	slowTerminal := readerFunc(func(p []byte) (int, error) {
+		n, err := input.Read(p)
+		finished = err != nil
+		return n, err
+	})
+	original := newOperationContext
+	t.Cleanup(func() { newOperationContext = original })
+	newOperationContext = func() (context.Context, context.CancelFunc) {
+		if !finished {
+			t.Error("operation deadline started before the password was read")
+		}
+		return original()
+	}
+	var out, errOut bytes.Buffer
+	args := []string{"-database", path, "-username", u.Username, "-password-stdin"}
+	if status := runWithInput(args, slowTerminal, &out, &errOut); status != 0 {
+		t.Fatalf("password command %d: %s", status, errOut.String())
+	}
+}

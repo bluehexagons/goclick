@@ -16,6 +16,12 @@ import (
 
 func main() { os.Exit(runWithInput(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
 
+// newOperationContext bounds database work. It starts only after operator input
+// has been read.
+var newOperationContext = func() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), 30*time.Second)
+}
+
 func run(args []string, out, errOut io.Writer) int {
 	return runWithInput(args, strings.NewReader(""), out, errOut)
 }
@@ -48,13 +54,29 @@ func runWithInput(args []string, input io.Reader, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "Database must be an existing regular file; refusing to create a new database.")
 		return 1
 	}
+	var password string
+	if *passwordStdin {
+		// Read before opening the database so interactive entry neither holds
+		// the database open nor consumes the operation deadline.
+		scanner := bufio.NewScanner(input)
+		scanner.Buffer(make([]byte, 128), 1024)
+		if !scanner.Scan() {
+			fmt.Fprintln(errOut, "Read a password from stdin (8–72 bytes).")
+			return 2
+		}
+		password = scanner.Text()
+		if scanner.Scan() || scanner.Err() != nil {
+			fmt.Fprintln(errOut, "Provide exactly one password line.")
+			return 2
+		}
+	}
 	database, err := store.Open(*path)
 	if err != nil {
 		fmt.Fprintln(errOut, "Open database:", err)
 		return 1
 	}
 	defer database.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := newOperationContext()
 	defer cancel()
 	if *username != "" {
 		user, err := database.UserByUsername(ctx, *username)
@@ -73,17 +95,6 @@ func runWithInput(args []string, input io.Reader, out, errOut io.Writer) int {
 		*id = user.ID
 	}
 	if *passwordStdin {
-		scanner := bufio.NewScanner(input)
-		scanner.Buffer(make([]byte, 128), 1024)
-		if !scanner.Scan() {
-			fmt.Fprintln(errOut, "Read a password from stdin (8–72 bytes).")
-			return 2
-		}
-		password := scanner.Text()
-		if scanner.Scan() || scanner.Err() != nil {
-			fmt.Fprintln(errOut, "Provide exactly one password line.")
-			return 2
-		}
 		if err := database.SetPassword(ctx, *id, password, time.Now()); err != nil {
 			fmt.Fprintln(errOut, "Set password:", err)
 			return 1
