@@ -2,16 +2,19 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
 	"time"
 
 	"github.com/bluehexagons/goclick/internal/store"
+	"golang.org/x/term"
 )
 
 func main() { os.Exit(runWithInput(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
@@ -37,7 +40,7 @@ func runWithInput(args []string, input io.Reader, out, errOut io.Writer) int {
 	id := flags.Int64("user-id", 0, "existing user ID")
 	username := flags.String("username", "", "existing username (exact match)")
 	revoke := flags.Bool("revoke", false, "revoke access instead of granting it")
-	passwordStdin := flags.Bool("password-stdin", false, "set a new password from one line on stdin; does not change admin role")
+	passwordStdin := flags.Bool("password-stdin", false, "set a new password from one line on stdin, or prompt without echo at a terminal; does not change admin role")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -56,26 +59,16 @@ func runWithInput(args []string, input io.Reader, out, errOut io.Writer) int {
 	}
 	var password string
 	if *passwordStdin {
-		// A terminal would show the password as it is typed and wait for
-		// end of input after the line, so require piped input.
-		if file, ok := input.(*os.File); ok {
-			if info, err := file.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
-				fmt.Fprintln(errOut, "Refusing to read a password typed at a terminal, which would show it. Pipe it to stdin; see docs/administration.md.")
-				return 2
-			}
-		}
 		// Read before opening the database so interactive entry neither holds
 		// the database open nor consumes the operation deadline.
-		scanner := bufio.NewScanner(input)
-		scanner.Buffer(make([]byte, 128), 1024)
-		if !scanner.Scan() {
-			fmt.Fprintln(errOut, "Read a password from stdin (8–72 bytes).")
-			return 2
+		status := 0
+		if read, ok := hiddenPasswordReader(input, errOut); ok {
+			password, status = promptPassword(read, errOut)
+		} else {
+			password, status = readPasswordLine(input, errOut)
 		}
-		password = scanner.Text()
-		if scanner.Scan() || scanner.Err() != nil {
-			fmt.Fprintln(errOut, "Provide exactly one password line.")
-			return 2
+		if status != 0 {
+			return status
 		}
 	}
 	database, err := store.Open(*path)
@@ -116,4 +109,77 @@ func runWithInput(args []string, input io.Reader, out, errOut io.Writer) int {
 	}
 	fmt.Fprintf(out, "Admin access for user %d is now %t. Sign in again, then open /admin.\n", *id, !*revoke)
 	return 0
+}
+
+// hiddenPasswordReader returns a reader for a line typed without echo when
+// input is a terminal. Pipes, files and other devices are read as lines.
+var hiddenPasswordReader = func(input io.Reader, errOut io.Writer) (func() ([]byte, error), bool) {
+	file, ok := input.(*os.File)
+	if !ok || !term.IsTerminal(int(file.Fd())) {
+		return nil, false
+	}
+	fd := int(file.Fd())
+	return func() ([]byte, error) {
+		state, err := term.GetState(fd)
+		if err != nil {
+			return nil, err
+		}
+		// Ctrl-C would otherwise end the process with echo still off.
+		interrupts := make(chan os.Signal, 1)
+		signal.Notify(interrupts, os.Interrupt)
+		done := make(chan struct{})
+		defer func() {
+			signal.Stop(interrupts)
+			close(done)
+		}()
+		go func() {
+			select {
+			case <-interrupts:
+				_ = term.Restore(fd, state)
+				fmt.Fprintln(errOut)
+				os.Exit(130)
+			case <-done:
+			}
+		}()
+		return term.ReadPassword(fd)
+	}, true
+}
+
+// promptPassword asks twice, since the operator cannot see what they type.
+func promptPassword(read func() ([]byte, error), errOut io.Writer) (string, int) {
+	var entries [2][]byte
+	for i, prompt := range []string{"New password: ", "Repeat password: "} {
+		fmt.Fprint(errOut, prompt)
+		entry, err := read()
+		fmt.Fprintln(errOut)
+		if err != nil {
+			fmt.Fprintln(errOut, "Read password:", err)
+			return "", 2
+		}
+		if i == 0 && (len(entry) < 8 || len(entry) > 72) {
+			fmt.Fprintln(errOut, "Password must be 8–72 bytes.")
+			return "", 2
+		}
+		entries[i] = entry
+	}
+	if !bytes.Equal(entries[0], entries[1]) {
+		fmt.Fprintln(errOut, "Passwords do not match.")
+		return "", 2
+	}
+	return string(entries[0]), 0
+}
+
+func readPasswordLine(input io.Reader, errOut io.Writer) (string, int) {
+	scanner := bufio.NewScanner(input)
+	scanner.Buffer(make([]byte, 128), 1024)
+	if !scanner.Scan() {
+		fmt.Fprintln(errOut, "Read a password from stdin (8–72 bytes).")
+		return "", 2
+	}
+	password := scanner.Text()
+	if scanner.Scan() || scanner.Err() != nil {
+		fmt.Fprintln(errOut, "Provide exactly one password line.")
+		return "", 2
+	}
+	return password, 0
 }

@@ -30,19 +30,23 @@ Use `-revoke` to remove access. The command refuses to remove the last admin.
 `-database` defaults to `GOCLICK_DATABASE`, or `data/goclick.db` when unset.
 Role changes are transactional, audited, and revoke the affected user's sessions.
 Running a grant or revoke for an account already in that state is a no-op. Use
-`-password-stdin` (separately from `-revoke`) to set a new password from a
-single line on stdin (8–72 bytes) without changing the admin role; it revokes
-the user's sessions and is audited as `password_set`. The tool refuses to create
-a new database at a mistyped path.
+`-password-stdin` (separately from `-revoke`) to set a new password (8–72
+bytes) without changing the admin role; it revokes the user's sessions and is
+audited as `password_set`. The tool refuses to create a new database at a
+mistyped path.
 
-The command reads stdin to end of input and refuses a terminal, which would
-show the password as it is typed. To type a password without echo or shell
-history, read it into a variable first:
+At a terminal, the command prompts twice and does not echo what you type:
 
 ```bash
-IFS= read -rs password && printf '%s\n' "$password" |
+go run ./cmd/admin -database data/goclick.db -username YOUR_USERNAME -password-stdin
+```
+
+Piped or redirected input must be exactly one line, read to end of input, for
+example from a password manager:
+
+```bash
+pass show goclick/YOUR_USERNAME | head -n 1 |
   go run ./cmd/admin -database data/goclick.db -username YOUR_USERNAME -password-stdin
-unset password
 ```
 
 Basaltwater builds `.basaltwater/bin/goclick-admin` alongside the server. Read
@@ -54,7 +58,8 @@ The container includes `/app/goclick-admin`:
 docker exec CONTAINER /app/goclick-admin -database /data/goclick.db -username YOUR_USERNAME
 ```
 
-Add `-i` to `docker exec` when piping a password into the container's command.
+Add `-i` to `docker exec` when piping a password into the container's command,
+or `-it` to type it at the prompt.
 
 Role changes are deliberately operator-controlled in this release. The panel
 provides player inspection and recovery; it does not expose account deletion,

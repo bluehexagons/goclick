@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,15 +50,15 @@ func TestOperatorPasswordCommandDoesNotGrantAccessOrExposeSecrets(t *testing.T) 
 		t.Fatal("accepted combined role/password mutation")
 	}
 
-	// Character devices such as terminals are refused; redirected files work.
+	// Devices that are not terminals, such as /dev/null, are read as lines.
 	device, err := os.Open(os.DevNull)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer device.Close()
 	errOut.Reset()
-	if status := runWithInput(args, device, &out, &errOut); status != 2 || !strings.Contains(errOut.String(), "terminal") {
-		t.Fatalf("read a password from a character device: %d %s", status, errOut.String())
+	if status := runWithInput(args, device, &out, &errOut); status != 2 || !strings.Contains(errOut.String(), "Read a password") {
+		t.Fatalf("read a password from an empty device: %d %s", status, errOut.String())
 	}
 	file := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(file, []byte("file-supplied-password\n"), 0o600); err != nil {
@@ -153,5 +154,80 @@ func TestOperatorPasswordDeadlineStartsAfterInput(t *testing.T) {
 	args := []string{"-database", path, "-username", u.Username, "-password-stdin"}
 	if status := runWithInput(args, slowTerminal, &out, &errOut); status != 0 {
 		t.Fatalf("password command %d: %s", status, errOut.String())
+	}
+}
+
+func TestOperatorPasswordPromptsWithoutEchoAtTerminal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := db.CreateUser(context.Background(), "terminal_operator", nil, "locked hash", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	original := hiddenPasswordReader
+	t.Cleanup(func() { hiddenPasswordReader = original })
+	var entries []string
+	reads := 0
+	hiddenPasswordReader = func(io.Reader, io.Writer) (func() ([]byte, error), bool) {
+		return func() ([]byte, error) {
+			if reads == len(entries) {
+				return nil, io.EOF
+			}
+			reads++
+			return []byte(entries[reads-1]), nil
+		}, true
+	}
+	originalContext := newOperationContext
+	t.Cleanup(func() { newOperationContext = originalContext })
+	newOperationContext = func() (context.Context, context.CancelFunc) {
+		if reads != len(entries) {
+			t.Error("operation deadline started before the password was confirmed")
+		}
+		return originalContext()
+	}
+	args := []string{"-database", path, "-username", u.Username, "-password-stdin"}
+	for _, test := range []struct {
+		entries []string
+		message string
+	}{
+		{[]string{"typed-password", "typed-passwort"}, "do not match"},
+		{[]string{"short"}, "8–72 bytes"},
+		{[]string{"typed-password"}, "Read password: EOF"},
+	} {
+		entries, reads = test.entries, 0
+		var out, errOut bytes.Buffer
+		if status := runWithInput(args, strings.NewReader(""), &out, &errOut); status != 2 || !strings.Contains(errOut.String(), test.message) {
+			t.Fatalf("%v: %d %q", test.entries, status, errOut.String())
+		}
+	}
+	db, err = store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, err = db.UserByID(context.Background(), u.ID); err != nil || u.PasswordHash != "locked hash" {
+		t.Fatal("a rejected prompt changed the password")
+	}
+	db.Close()
+
+	entries, reads = []string{"typed-password", "typed-password"}, 0
+	var out, errOut bytes.Buffer
+	if status := runWithInput(args, strings.NewReader(""), &out, &errOut); status != 0 {
+		t.Fatalf("prompted password %d: %s", status, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "New password: ") || !strings.Contains(errOut.String(), "Repeat password: ") || strings.Contains(out.String()+errOut.String(), "typed-password") {
+		t.Fatalf("prompt output %q %q", out.String(), errOut.String())
+	}
+	db, err = store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	u, err = db.UserByID(context.Background(), u.ID)
+	if err != nil || u.Admin || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte("typed-password")) != nil {
+		t.Fatal("prompted password was not set")
 	}
 }
