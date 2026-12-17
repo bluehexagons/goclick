@@ -173,10 +173,6 @@ func Open(path string) (*Store, error) {
 			file.Close()
 			return nil, fmt.Errorf("database must be a regular file: %s", path)
 		}
-		if err := file.Chmod(0o600); err != nil {
-			file.Close()
-			return nil, fmt.Errorf("secure database file: %w", err)
-		}
 		if err := file.Close(); err != nil {
 			return nil, fmt.Errorf("close prepared database file: %w", err)
 		}
@@ -196,6 +192,7 @@ func Open(path string) (*Store, error) {
 	settings := url.Values{}
 	settings.Add("_pragma", "foreign_keys(1)")
 	settings.Add("_pragma", "busy_timeout(5000)")
+	settings.Set("_txlock", "immediate")
 	db, err := sql.Open("sqlite", dsn+"?"+settings.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
@@ -217,6 +214,12 @@ func Open(path string) (*Store, error) {
 	if err := validateExistingSchema(ctx, db, currentVersion); err != nil {
 		db.Close()
 		return nil, err
+	}
+	if path != ":memory:" {
+		if err := os.Chmod(path, 0o600); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("secure database file: %w", err)
+		}
 	}
 	if _, err := db.ExecContext(ctx, "PRAGMA journal_mode = WAL"); err != nil {
 		db.Close()
@@ -244,9 +247,8 @@ func Open(path string) (*Store, error) {
 	return &Store{db: db, countersQuery: countersQuery}, nil
 }
 
-func initializeSchema(ctx context.Context, db *sql.DB, currentVersion int) error {
-	upgradePlayerActivity := currentVersion >= 3 && currentVersion < activitySchemaVersion
-	if upgradePlayerActivity {
+func initializeSchema(ctx context.Context, db *sql.DB, observedVersion int) error {
+	if observedVersion >= 3 && observedVersion < activitySchemaVersion {
 		// The one-time table copy and index rebuild scale with the activity log.
 		// Keep SQLite's busy timeout and let the migration run to completion.
 		ctx = context.WithoutCancel(ctx)
@@ -256,7 +258,20 @@ func initializeSchema(ctx context.Context, db *sql.DB, currentVersion int) error
 		return fmt.Errorf("begin schema upgrade: %w", err)
 	}
 	defer tx.Rollback()
-	if upgradePlayerActivity {
+	currentVersion, err := existingSchemaVersion(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if currentVersion > schemaVersion {
+		return fmt.Errorf("database schema version %d is newer than supported version %d", currentVersion, schemaVersion)
+	}
+	if currentVersion == schemaVersion {
+		if err := validateSchemaTables(ctx, tx, allSchemaTables(schemaVersion)); err != nil {
+			return fmt.Errorf("validate initialized database: %w", err)
+		}
+		return nil
+	}
+	if currentVersion >= 3 && currentVersion < activitySchemaVersion {
 		if err := migratePlayerActivity(ctx, tx); err != nil {
 			return fmt.Errorf("upgrade player activity: %w", err)
 		}
@@ -291,7 +306,7 @@ func initializeSchema(ctx context.Context, db *sql.DB, currentVersion int) error
 	return nil
 }
 
-func existingSchemaVersion(ctx context.Context, db *sql.DB) (int, error) {
+func existingSchemaVersion(ctx context.Context, db schemaQueryer) (int, error) {
 	var version int
 	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return 0, fmt.Errorf("read schema version: %w", err)
@@ -809,9 +824,9 @@ func (s *Store) IncrementWithClickFeedback(ctx context.Context, userID int64, no
 func updateStreak(count, elapsed int64) int64 {
 	switch elapsed {
 	case 1:
-		return count + 1
+		return max(1, count) + 1
 	case 0:
-		return count
+		return max(1, count)
 	default:
 		return 1
 	}

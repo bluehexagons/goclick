@@ -110,6 +110,44 @@ func TestServeReturnsListenerFailureWithoutWaitingForSignal(t *testing.T) {
 	}
 }
 
+func TestServeReturnsShutdownTimeoutError(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	defer close(release)
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-release
+	})}
+	defer server.Close()
+	done := make(chan error, 1)
+	go func() {
+		done <- serveWithTimeout(ctx, server, listener, slog.New(slog.NewTextHandler(io.Discard, nil)), 20*time.Millisecond)
+	}()
+	go func() {
+		resp, err := (&http.Client{Timeout: time.Second}).Get("http://" + listener.Addr().String())
+		if err == nil {
+			resp.Body.Close()
+		}
+	}()
+	<-started
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("shutdown timeout error = %v, want context.DeadlineExceeded", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("server did not return after shutdown timeout")
+	}
+}
+
 func (store *recordingSessionStore) DeleteExpiredSessions(_ context.Context, now time.Time) error {
 	store.mu.Lock()
 	defer store.mu.Unlock()

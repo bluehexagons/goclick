@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -73,9 +74,19 @@ func TestOpenRejectsSystemPrefixLookalikes(t *testing.T) {
 			if closeErr != nil {
 				t.Fatal(closeErr)
 			}
+			if err := os.Chmod(path, 0o644); err != nil {
+				t.Fatal(err)
+			}
 			if database, err := Open(path); err == nil {
 				database.Close()
 				t.Fatal("Open initialized a foreign database with a system-prefix lookalike")
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm() != 0o644 {
+				t.Fatalf("rejected Open changed foreign file mode to %o, want 644", info.Mode().Perm())
 			}
 			source, err = sql.Open("sqlite", path)
 			if err != nil {

@@ -408,6 +408,9 @@ func (s *Store) Restore(ctx context.Context, path, recoveryDirectory string, act
 	if err != nil {
 		return result, fmt.Errorf("%w: %v", ErrInvalidBackup, err)
 	}
+	if err := verifyRecoveryActor(ctx, s.db, actor); err != nil {
+		return result, err
+	}
 	recovery, err := s.Backup(ctx, recoveryDirectory, "pre-restore-"+now.UTC().Format("20060102T150405Z"))
 	if err != nil {
 		return result, fmt.Errorf("save recovery backup: %w", err)
@@ -459,7 +462,8 @@ func (s *Store) Restore(ctx context.Context, path, recoveryDirectory string, act
 		// reusing its IDs or erasing actions performed since that snapshot.
 		if _, err := tx.ExecContext(ctx, `INSERT INTO main.admin_audit(actor_id,actor_username,action,target_user_id,result,details,occurred_at)
 			SELECT b.actor_id,b.actor_username,b.action,b.target_user_id,b.result,b.details,b.occurred_at FROM restore_source.admin_audit b
-			WHERE NOT EXISTS(SELECT 1 FROM main.admin_audit a WHERE a.actor_id IS b.actor_id AND a.actor_username=b.actor_username AND a.action=b.action AND a.target_user_id IS b.target_user_id AND a.result=b.result AND a.details=b.details AND a.occurred_at=b.occurred_at)`); err != nil {
+			WHERE NOT EXISTS(SELECT 1 FROM main.admin_audit a WHERE a.actor_id IS b.actor_id AND a.actor_username=b.actor_username AND a.action=b.action AND a.target_user_id IS b.target_user_id AND a.result=b.result AND a.details=b.details AND a.occurred_at=b.occurred_at)
+			ORDER BY b.id`); err != nil {
 			return result, err
 		}
 	}
@@ -507,8 +511,8 @@ func (s *Store) Restore(ctx context.Context, path, recoveryDirectory string, act
 	return result, nil
 }
 
-func verifyRecoveryActor(ctx context.Context, tx *sql.Tx, actor User) error {
-	current, err := scanUser(tx.QueryRowContext(ctx, `SELECT id,username,email,password_hash,admin,created_at,updated_at FROM users WHERE id=?`, actor.ID))
+func verifyRecoveryActor(ctx context.Context, db schemaQueryer, actor User) error {
+	current, err := scanUser(db.QueryRowContext(ctx, `SELECT id,username,email,password_hash,admin,created_at,updated_at FROM users WHERE id=?`, actor.ID))
 	if errors.Is(err, ErrNotFound) {
 		return ErrCredentialsChanged
 	}

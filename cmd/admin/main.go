@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -57,7 +58,15 @@ func runWithInput(args []string, input io.Reader, out, errOut io.Writer) int {
 	defer cancel()
 	if *username != "" {
 		user, err := database.UserByUsername(ctx, *username)
-		if err != nil || user.Username != *username {
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				fmt.Fprintln(errOut, "No account with that exact username.")
+			} else {
+				fmt.Fprintln(errOut, "Look up user:", err)
+			}
+			return 1
+		}
+		if user.Username != *username {
 			fmt.Fprintln(errOut, "No account with that exact username.")
 			return 1
 		}

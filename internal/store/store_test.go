@@ -356,3 +356,12 @@ func assertCounters(t *testing.T, counters Counters, clicks, day, month, year in
 			counters, clicks, day, month, year)
 	}
 }
+
+func TestUpdateStreakRepairsZeroWithTimestamp(t *testing.T) {
+	if got := updateStreak(0, 0); got != 1 {
+		t.Fatalf("same-period zero streak = %d, want 1", got)
+	}
+	if got := updateStreak(0, 1); got != 2 {
+		t.Fatalf("consecutive-period zero streak = %d, want 2", got)
+	}
+}

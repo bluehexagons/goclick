@@ -20,6 +20,7 @@ const maxRestoreBody = maxBackupBytes + (64 << 10)
 func (a *App) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 	return a.requireUser(func(w http.ResponseWriter, r *http.Request) {
 		if !userFromContext(r.Context()).Admin {
+			clearSessionHeaders(w)
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Administrator access required"})
 			return
 		}
@@ -185,7 +186,7 @@ func (a *App) adminAudit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) allowAdminPassword(w http.ResponseWriter, r *http.Request) bool {
-	if ok, retry := a.limiter.allow("admin-password:"+strconv.FormatInt(userFromContext(r.Context()).ID, 10), 3, time.Minute); !ok {
+	if ok, retry := a.userLimiter.allow("admin-password:"+strconv.FormatInt(userFromContext(r.Context()).ID, 10), 3, time.Minute); !ok {
 		rateLimited(w, retry)
 		return false
 	}
@@ -198,7 +199,9 @@ func (a *App) checkAdminPassword(w http.ResponseWriter, r *http.Request, passwor
 	defer a.releasePasswordSlot()
 	user := userFromContext(r.Context())
 	if len(password) == 0 || len(password) > 1024 || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
-		if err := a.store.RecordAdminAudit(r.Context(), user, action, "denied", "Password verification failed", a.now()); err != nil {
+		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+		defer cancel()
+		if err := a.store.RecordAdminAudit(auditCtx, user, action, "denied", "Password verification failed", a.now()); err != nil {
 			a.logger.Error("record admin denial", "error", err)
 		}
 		writeJSON(w, 403, map[string]string{"error": "Current password is incorrect"})
@@ -207,56 +210,82 @@ func (a *App) checkAdminPassword(w http.ResponseWriter, r *http.Request, passwor
 	return true
 }
 
-func adminDeadline(w http.ResponseWriter, r *http.Request) (*http.Request, context.CancelFunc) {
+func extendTransferDeadlines(w http.ResponseWriter) {
 	controller := http.NewResponseController(w)
-	_ = controller.SetReadDeadline(time.Now().Add(2 * time.Minute))
-	_ = controller.SetWriteDeadline(time.Now().Add(2 * time.Minute))
+	deadline := time.Now().Add(2 * time.Minute)
+	_ = controller.SetReadDeadline(deadline)
+	_ = controller.SetWriteDeadline(deadline)
+}
+
+func adminDeadline(w http.ResponseWriter, r *http.Request) (*http.Request, context.CancelFunc) {
+	extendTransferDeadlines(w)
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	return r.WithContext(ctx), cancel
 }
 
 func (a *App) adminExport(w http.ResponseWriter, r *http.Request) {
-	if !a.allowAdminPassword(w, r) {
-		return
-	}
-	var payload struct {
-		Password string `json:"password"`
-	}
-	if !decodeJSON(w, r, &payload) || !a.checkAdminPassword(w, r, payload.Password, "backup_export") {
-		return
-	}
-	r, cancel := adminDeadline(w, r)
-	defer cancel()
-	directory, err := os.MkdirTemp("", "goclick-export-")
-	if err != nil {
-		a.internalError(w, r, "stage backup export", err)
+	var (
+		directory string
+		file      *os.File
+		size      int64
+	)
+	func() {
+		a.requestGate.RLock()
+		defer a.requestGate.RUnlock()
+		a.requireAdmin(func(w http.ResponseWriter, r *http.Request) {
+			if !a.allowAdminPassword(w, r) {
+				return
+			}
+			var payload struct {
+				Password string `json:"password"`
+			}
+			if !decodeJSON(w, r, &payload) || !a.checkAdminPassword(w, r, payload.Password, "backup_export") {
+				return
+			}
+			r, cancel := adminDeadline(w, r)
+			defer cancel()
+			stagedDir, err := os.MkdirTemp("", "goclick-export-")
+			if err != nil {
+				a.internalError(w, r, "stage backup export", err)
+				return
+			}
+			name, err := a.store.Backup(r.Context(), stagedDir, "goclick")
+			if err != nil {
+				os.RemoveAll(stagedDir)
+				a.internalError(w, r, "export backup", err)
+				return
+			}
+			stagedFile, err := os.Open(name)
+			if err != nil {
+				os.RemoveAll(stagedDir)
+				a.internalError(w, r, "open backup export", err)
+				return
+			}
+			info, err := stagedFile.Stat()
+			if err != nil {
+				stagedFile.Close()
+				os.RemoveAll(stagedDir)
+				a.internalError(w, r, "inspect backup export", err)
+				return
+			}
+			if err := a.store.RecordAdminAudit(r.Context(), userFromContext(r.Context()), "backup_export", "success", "SQLite snapshot created", a.now()); err != nil {
+				stagedFile.Close()
+				os.RemoveAll(stagedDir)
+				a.internalError(w, r, "audit backup export", err)
+				return
+			}
+			directory, file, size = stagedDir, stagedFile, info.Size()
+		})(w, r)
+	}()
+	if file == nil {
 		return
 	}
 	defer os.RemoveAll(directory)
-	name, err := a.store.Backup(r.Context(), directory, "goclick")
-	if err != nil {
-		a.internalError(w, r, "export backup", err)
-		return
-	}
-	file, err := os.Open(name)
-	if err != nil {
-		a.internalError(w, r, "open backup export", err)
-		return
-	}
 	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		a.internalError(w, r, "inspect backup export", err)
-		return
-	}
-	if err := a.store.RecordAdminAudit(r.Context(), userFromContext(r.Context()), "backup_export", "success", "SQLite snapshot created", a.now()); err != nil {
-		a.internalError(w, r, "audit backup export", err)
-		return
-	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Disposition", `attachment; filename="goclick-`+a.now().UTC().Format("20060102T150405Z")+`.db"`)
-	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	w.WriteHeader(200)
 	_, _ = io.Copy(w, file)
 }
@@ -265,8 +294,9 @@ func (a *App) adminRestore(w http.ResponseWriter, r *http.Request) {
 	if !a.allowAdminPassword(w, r) {
 		return
 	}
-	r, cancel := adminDeadline(w, r)
-	defer cancel()
+	// Extend transport deadlines for upload staging before starting the 90s
+	// database validation and restore budget.
+	extendTransferDeadlines(w)
 	reader, err := r.MultipartReader()
 	if err != nil {
 		writeJSON(w, 415, map[string]string{"error": "Database recovery requires a multipart file upload"})
@@ -309,9 +339,14 @@ func (a *App) adminRestore(w http.ResponseWriter, r *http.Request) {
 				a.uploadError(w, err)
 				return
 			}
-			if n == 0 || n > maxBackupBytes {
+			if n == 0 {
 				part.Close()
-				writeJSON(w, 413, map[string]string{"error": "Backup must be between 1 byte and 128 MiB"})
+				writeJSON(w, 400, map[string]string{"error": "Backup file must not be empty"})
+				return
+			}
+			if n > maxBackupBytes {
+				part.Close()
+				writeJSON(w, 413, map[string]string{"error": "Backup upload exceeds 128 MiB"})
 				return
 			}
 		} else {
@@ -348,11 +383,17 @@ func (a *App) adminRestore(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "close database upload", err)
 		return
 	}
+	r, cancel := adminDeadline(w, r)
+	defer cancel()
 	// Uploads can outlive a password reset, demotion, logout, or another restore.
 	// Verify the current session and password before queuing exclusive access,
 	// then check the session again once all earlier requests have drained.
 	a.requireAdmin(func(w http.ResponseWriter, r *http.Request) {
 		if !a.checkAdminPassword(w, r, password, "backup_restore") {
+			return
+		}
+		if err := r.Context().Err(); err != nil {
+			a.internalError(w, r, "queue database restore", err)
 			return
 		}
 		verified := userFromContext(r.Context())
@@ -361,6 +402,7 @@ func (a *App) adminRestore(w http.ResponseWriter, r *http.Request) {
 		a.requireAdmin(func(w http.ResponseWriter, r *http.Request) {
 			actor := userFromContext(r.Context())
 			if actor.PasswordHash != verified.PasswordHash || !actor.UpdatedAt.Equal(verified.UpdatedAt) {
+				clearSessionHeaders(w)
 				writeJSON(w, 403, map[string]string{"error": "Account changed during recovery. Sign in again."})
 				return
 			}
@@ -372,11 +414,17 @@ func (a *App) adminRestore(w http.ResponseWriter, r *http.Request) {
 func (a *App) restoreUpload(w http.ResponseWriter, r *http.Request, path string, actor store.User) {
 	result, err := a.store.Restore(r.Context(), path, a.backupDir, actor, a.now())
 	if err != nil {
+		if result.RecoveryBackup != "" {
+			a.logger.Warn("database restore failed after creating recovery snapshot", "actor_id", actor.ID, "recovery_backup", result.RecoveryBackup, "error", err)
+		}
 		if errors.Is(err, store.ErrCredentialsChanged) {
+			clearSessionHeaders(w)
 			writeJSON(w, 403, map[string]string{"error": "Account changed during recovery. Sign in again."})
 			return
 		}
-		if auditErr := a.store.RecordAdminAudit(r.Context(), actor, "backup_restore", "failed", "Restore did not commit", a.now()); auditErr != nil {
+		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+		defer cancel()
+		if auditErr := a.store.RecordAdminAudit(auditCtx, actor, "backup_restore", "failed", "Restore did not commit", a.now()); auditErr != nil {
 			a.logger.Error("audit failed restore", "error", auditErr)
 		}
 		if errors.Is(err, store.ErrInvalidBackup) {

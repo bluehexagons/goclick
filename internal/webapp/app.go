@@ -72,6 +72,10 @@ type App struct {
 	logger            *slog.Logger
 	now               func() time.Time
 	limiter           *limiter
+	assetLimiter      *limiter
+	authLimiter       *limiter
+	userLimiter       *limiter
+	healthLimiter     *limiter
 	dummyHash         []byte
 	static            fs.FS
 	publicAssets      map[string]frontendAsset
@@ -155,7 +159,12 @@ func New(database *store.Store, config Config) (*App, error) {
 		backupDir:         config.BackupDir,
 		passwordSlots:     make(chan struct{}, config.PasswordConcurrency),
 	}
-	app.limiter = newLimiter(config.Now)
+	now := func() time.Time { return app.now() }
+	app.limiter = newLimiter(now)
+	app.assetLimiter = newLimiter(now)
+	app.authLimiter = newLimiter(now)
+	app.userLimiter = newLimiter(now)
+	app.healthLimiter = newLimiter(now)
 	return app, nil
 }
 
@@ -181,7 +190,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/players/{id}/entities", a.requireAdmin(a.adminEntities))
 	mux.HandleFunc("GET /api/admin/activity", a.requireAdmin(a.adminActivity))
 	mux.HandleFunc("GET /api/admin/audit", a.requireAdmin(a.adminAudit))
-	mux.HandleFunc("POST /api/admin/backups/export", a.requireAdmin(a.adminExport))
+	mux.HandleFunc("POST /api/admin/backups/export", a.adminExport)
 	mux.HandleFunc("POST /api/admin/backups/restore", a.requireAdmin(a.adminRestore))
 
 	// Compatibility aliases make the transition from the Rails API less abrupt.
@@ -196,8 +205,8 @@ func (a *App) Handler() http.Handler {
 	handler := a.securityHeaders(a.recoverPanic(a.rejectCrossSite(a.bodyLimit(a.globalLimit(mux)))))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Recovery authenticates and stages the upload before requesting exclusive
-		// access. An anonymous or slow upload must not queue a global writer.
-		if !(r.Method == http.MethodPost && r.URL.Path == "/api/admin/backups/restore") {
+		// access, and export releases its read lock before streaming the snapshot.
+		if !(r.Method == http.MethodPost && (r.URL.Path == "/api/admin/backups/restore" || r.URL.Path == "/api/admin/backups/export")) {
 			a.requestGate.RLock()
 			defer a.requestGate.RUnlock()
 		}
@@ -230,7 +239,7 @@ type signupPayload struct {
 }
 
 func (a *App) signup(w http.ResponseWriter, r *http.Request) {
-	if ok, retry := a.limiter.allow("signup:"+a.clientIP(r), 5, time.Minute); !ok {
+	if ok, retry := a.authLimiter.allow("signup:"+a.clientIP(r), 5, time.Minute); !ok {
 		rateLimited(w, retry)
 		return
 	}
@@ -309,7 +318,7 @@ type loginPayload struct {
 
 func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	ip := a.clientIP(r)
-	if ok, retry := a.limiter.allow("login-ip:"+ip, 5, 20*time.Second); !ok {
+	if ok, retry := a.authLimiter.allow("login-ip:"+ip, 5, 20*time.Second); !ok {
 		rateLimited(w, retry)
 		return
 	}
@@ -329,7 +338,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		invalidCredentials(w)
 		return
 	}
-	if ok, retry := a.limiter.allow("login-id:"+strings.ToLower(identifier), 3, time.Minute); !ok {
+	if ok, retry := a.authLimiter.allow("login-id:"+strings.ToLower(identifier), 3, time.Minute); !ok {
 		rateLimited(w, retry)
 		return
 	}
@@ -455,7 +464,7 @@ func (a *App) increment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if ok, retry := a.limiter.allow("click:"+strconv.FormatInt(user.ID, 10), a.clicksPerMinute, time.Minute); !ok {
+	if ok, retry := a.userLimiter.allow("click:"+strconv.FormatInt(user.ID, 10), a.clicksPerMinute, time.Minute); !ok {
 		rateLimited(w, retry)
 		return
 	}
@@ -638,7 +647,13 @@ func (a *App) setSessionCookie(w http.ResponseWriter, raw []byte, expires, now t
 	})
 }
 
+func clearSessionHeaders(w http.ResponseWriter) {
+	w.Header().Del("X-GoClick-User-ID")
+	w.Header().Del("X-GoClick-Session-Expires")
+}
+
 func (a *App) clearSessionCookie(w http.ResponseWriter) {
+	clearSessionHeaders(w)
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: a.secureCookies, SameSite: http.SameSiteStrictMode,
@@ -663,20 +678,24 @@ func (a *App) requireUser(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		raw, present, valid := rawSessionToken(r)
 		if !present {
+			clearSessionHeaders(w)
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Authentication required"})
 			return
 		}
 		if !valid {
+			clearSessionHeaders(w)
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid session"})
 			return
 		}
 		now := a.now()
 		session, err := a.store.UseSession(r.Context(), raw, now, a.sessionTTL)
 		if errors.Is(err, store.ErrNotFound) {
+			clearSessionHeaders(w)
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid or expired session"})
 			return
 		}
 		if err != nil {
+			clearSessionHeaders(w)
 			a.internalError(w, r, "authenticate session", err)
 			return
 		}
@@ -707,18 +726,18 @@ func userFromContext(ctx context.Context) store.User {
 
 func (a *App) globalLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key, budget, window := "request:", 200, 5*time.Minute
+		bucket, key, budget, window := a.limiter, "request:", 200, 5*time.Minute
 		if r.Method == http.MethodPost &&
 			(r.URL.Path == "/api/clicks" || r.URL.Path == "/entities/increment") {
 			key, budget, window = "click-ip:", a.clicksPerIPMinute, time.Minute
 		} else if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			if r.URL.Path == "/up" {
-				key, budget, window = "health:", 60, time.Minute
+				bucket, key, budget, window = a.healthLimiter, "health:", 60, time.Minute
 			} else if _, public := a.publicAssets[publicAssetName(r.URL.Path)]; public {
-				key, budget = "asset:", 600
+				bucket, key, budget = a.assetLimiter, "asset:", 600
 			}
 		}
-		if ok, retry := a.limiter.allow(key+a.clientIP(r), budget, window); !ok {
+		if ok, retry := bucket.allow(key+a.clientIP(r), budget, window); !ok {
 			rateLimited(w, retry)
 			return
 		}

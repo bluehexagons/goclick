@@ -17,40 +17,42 @@ import (
 	"github.com/bluehexagons/goclick/internal/webapp"
 )
 
-func main() {
+func main() { os.Exit(run()) }
+
+func run() int {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	databasePath := env("GOCLICK_DATABASE", "data/goclick.db")
 	database, err := store.Open(databasePath)
 	if err != nil {
 		logger.Error("open database", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	defer database.Close()
 
 	secureCookies, err := strconv.ParseBool(env("GOCLICK_SECURE_COOKIES", "false"))
 	if err != nil {
 		logger.Error("parse GOCLICK_SECURE_COOKIES", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	trustProxy, err := strconv.ParseBool(env("GOCLICK_TRUST_PROXY", "false"))
 	if err != nil {
 		logger.Error("parse GOCLICK_TRUST_PROXY", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	passwordConcurrency, err := strconv.Atoi(env("GOCLICK_PASSWORD_CONCURRENCY", "0"))
 	if err != nil {
 		logger.Error("parse GOCLICK_PASSWORD_CONCURRENCY", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	clicksPerMinute, err := strconv.Atoi(env("GOCLICK_CLICKS_PER_MINUTE", "320"))
 	if err != nil {
 		logger.Error("parse GOCLICK_CLICKS_PER_MINUTE", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	clicksPerIPMinute, err := strconv.Atoi(env("GOCLICK_CLICKS_PER_IP_MINUTE", "360"))
 	if err != nil {
 		logger.Error("parse GOCLICK_CLICKS_PER_IP_MINUTE", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	app, err := webapp.New(database, webapp.Config{
 		SecureCookies:       secureCookies,
@@ -63,7 +65,7 @@ func main() {
 	})
 	if err != nil {
 		logger.Error("create application", "error", err)
-		os.Exit(1)
+		return 1
 	}
 
 	shutdownSignals, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -92,20 +94,26 @@ func main() {
 	listener, err := net.Listen("tcp", server.Addr)
 	if err != nil {
 		logger.Error("listen", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("Go Click listening", "address", listener.Addr().String(), "database", databasePath, "secure_cookies", secureCookies, "trust_proxy", trustProxy)
 	if err := serve(shutdownSignals, server, listener, logger); err != nil {
 		logger.Error("serve", "error", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 // Serve returns as soon as Shutdown closes the listener. Wait for Shutdown to
 // finish draining handlers before main closes the store and exits.
 func serve(ctx context.Context, server *http.Server, listener net.Listener, logger *slog.Logger) error {
+	return serveWithTimeout(ctx, server, listener, logger, 10*time.Second)
+}
+
+func serveWithTimeout(ctx context.Context, server *http.Server, listener net.Listener, logger *slog.Logger, shutdownTimeout time.Duration) error {
 	shutdownDone := make(chan struct{})
 	serveDone := make(chan struct{})
+	var shutdownErr error
 	go func() {
 		defer close(shutdownDone)
 		select {
@@ -113,9 +121,10 @@ func serve(ctx context.Context, server *http.Server, listener net.Listener, logg
 		case <-serveDone:
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		if err := server.Shutdown(ctx); err != nil {
+			shutdownErr = err
 			logger.Error("graceful shutdown", "error", err)
 			if err := server.Close(); err != nil {
 				logger.Error("close server", "error", err)
@@ -127,7 +136,7 @@ func serve(ctx context.Context, server *http.Server, listener net.Listener, logg
 	close(serveDone)
 	<-shutdownDone
 	if errors.Is(err, http.ErrServerClosed) {
-		return nil
+		return shutdownErr
 	}
 	return err
 }

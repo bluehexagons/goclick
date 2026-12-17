@@ -48,9 +48,13 @@ func TestRecoveryTransactionsRejectChangedActor(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = db.Restore(ctx, snapshot, t.TempDir(), actor, now)
+			recoveryDir := t.TempDir()
+			_, err = db.Restore(ctx, snapshot, recoveryDir, actor, now)
 			if !errors.Is(err, ErrCredentialsChanged) {
 				t.Fatalf("stale actor accepted: %v", err)
+			}
+			if files, err := os.ReadDir(recoveryDir); err != nil || len(files) != 0 {
+				t.Fatalf("stale actor created recovery snapshot: files=%d err=%v", len(files), err)
 			}
 			current, err := db.UserByID(ctx, actor.ID)
 			if err != nil || (change == "role" && current.Admin) || (change == "password" && current.PasswordHash == actor.PasswordHash) {
@@ -497,6 +501,59 @@ func TestActivityFilteringAndSignInSurviveVersionFourUpgrade(t *testing.T) {
 	players, _, err := upgraded.ListPlayers(ctx, "history_", "username", 25, 0)
 	if err != nil || len(players) != 2 || players[1].LastSignInAt != nil {
 		t.Fatalf("player list: %+v, %v", players, err)
+	}
+}
+
+func TestAuditRejectsInvalidBounds(t *testing.T) {
+	db := openTestStore(t)
+	ctx := context.Background()
+	for _, tc := range [][2]int{{0, 0}, {-1, 0}, {101, 0}, {10, -1}} {
+		if _, _, err := db.Audit(ctx, tc[0], tc[1]); err == nil {
+			t.Fatalf("Audit(%d, %d) succeeded, want error", tc[0], tc[1])
+		}
+	}
+}
+
+func TestConcurrentWritesAcrossStoresWaitForLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shared.db")
+	first, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	admin := createTestUser(t, first, "primary_admin")
+	if err := first.SetAdmin(context.Background(), admin.ID, true, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	target := createTestUser(t, first, "player_user")
+	var wg sync.WaitGroup
+	errs := make(chan error, 40)
+	now := time.Now().UTC()
+	wg.Go(func() {
+		for i := range 20 {
+			if _, err := first.Increment(context.Background(), target.ID, now.Add(time.Duration(i)*time.Millisecond)); err != nil {
+				errs <- err
+				return
+			}
+		}
+	})
+	wg.Go(func() {
+		for i := range 20 {
+			if err := second.SetAdmin(context.Background(), target.ID, i%2 == 0, now.Add(time.Duration(i)*time.Millisecond)); err != nil {
+				errs <- err
+				return
+			}
+		}
+	})
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
 	}
 }
 

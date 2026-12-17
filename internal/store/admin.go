@@ -213,13 +213,18 @@ func (s *Store) ListPlayers(ctx context.Context, search, sort string, limit, off
 	order := " ORDER BY sort_key" + direction + ", u.id" + direction
 	search = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
 	pattern := "%" + search + "%"
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, 0, err
+	}
+	defer tx.Rollback()
 	var total int64
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE username LIKE ? ESCAPE '\' OR email LIKE ? ESCAPE '\'`, pattern, pattern).Scan(&total); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE username LIKE ? ESCAPE '\' OR email LIKE ? ESCAPE '\'`, pattern, pattern).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	// Resolve sign-ins only for the accounts on this page. When sorting by
 	// recent activity, reuse the chronological key computed to select the page.
-	rows, err := s.db.QueryContext(ctx, `WITH page AS MATERIALIZED (
+	rows, err := tx.QueryContext(ctx, `WITH page AS MATERIALIZED (
 		SELECT u.id, `+sortKey+` AS sort_key`+adminPlayerSource+`
 		WHERE u.username LIKE ? ESCAPE '\' OR u.email LIKE ? ESCAPE '\'`+order+` LIMIT ? OFFSET ?
 	)
@@ -290,11 +295,16 @@ func (s *Store) ArchivedEntities(ctx context.Context, id int64, limit, offset in
 	if limit < 1 || limit > 100 || offset < 0 {
 		return nil, 0, fmt.Errorf("invalid archive query")
 	}
-	var total int64
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+entityArchiveQuery+`) WHERE user_id=?`, id).Scan(&total); err != nil {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT * FROM (`+entityArchiveQuery+`) WHERE user_id=? ORDER BY id LIMIT ? OFFSET ?`, id, limit, offset)
+	defer tx.Rollback()
+	var total int64
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+entityArchiveQuery+`) WHERE user_id=?`, id).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT * FROM (`+entityArchiveQuery+`) WHERE user_id=? ORDER BY id LIMIT ? OFFSET ?`, id, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -324,11 +334,19 @@ type AuditEvent struct {
 }
 
 func (s *Store) Audit(ctx context.Context, limit, offset int) ([]AuditEvent, int64, error) {
-	var total int64
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM admin_audit`).Scan(&total); err != nil {
+	if limit < 1 || limit > 100 || offset < 0 {
+		return nil, 0, errors.New("invalid audit query")
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,actor_username,action,result,occurred_at FROM admin_audit ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
+	defer tx.Rollback()
+	var total int64
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM admin_audit`).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id,actor_username,action,result,occurred_at FROM admin_audit ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
