@@ -80,7 +80,8 @@ translation and release when the engraved pattern reaches peak brightness. Scree
 announce the surprise and signal when to release.
 
 Save a click while the plug is disconnected to earn **Off-Grid**. Bring the
-plug near either socket and hold it there as the contact marks light up.
+plug near either socket and hold it there as the contact marks light up (or
+activate it once aligned).
 Reconnect the plug to both sockets on separate attempts to earn
 **Parallel Outlet**. The game saves each socket visit, so you can finish
 across sessions.

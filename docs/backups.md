@@ -7,8 +7,8 @@ or `VACUUM INTO` to produce a consistent, standalone snapshot. Do not copy a
 live `.db` file with `cp`. See [SQLite's WAL documentation](https://www.sqlite.org/wal.html).
 
 Full backups preserve user IDs, password hashes, admin flags, timestamps,
-counters, achievement progress, the complete Rails entity archive, and session
-digests. Treat them as credentials-bearing private files. A public/admin JSON user-data report is
+counters, achievement progress, recorded sound profiles, player activity, audit
+history, the complete Rails entity archive, and session digests. Treat them as credentials-bearing private files. A public/admin JSON user-data report is
 not a substitute for a recovery backup.
 
 Basaltwater makes a backup before replacement deployments and retains 14 copies
@@ -88,7 +88,8 @@ table/column checks alone do not establish that an untrusted upload is safe.
 2. Make and verify a fresh pre-restore backup with the procedure above, and
    retain its path independently from the chosen recovery snapshot.
 3. Set `backup` to the chosen recovery file and stage a private copy beside the
-   live database. The following block assumes a version-7 Go Click snapshot:
+   live database. The following block assumes a version-12 Go Click snapshot
+   (substitute the expected version when restoring an older snapshot):
 
 ```bash
 test -f "$backup"
@@ -97,7 +98,7 @@ cp -- "$backup" "$restore"
 chmod 600 "$restore"
 test "$(sqlite3 -bail -readonly "$restore" 'PRAGMA integrity_check;')" = ok
 test -z "$(sqlite3 -bail -readonly "$restore" 'PRAGMA foreign_key_check;')"
-test "$(sqlite3 -bail -readonly "$restore" 'PRAGMA user_version;')" = 7
+test "$(sqlite3 -bail -readonly "$restore" 'PRAGMA user_version;')" = 12
 sqlite3 -bail "$restore" 'PRAGMA journal_mode=DELETE; DELETE FROM sessions;'
 ```
 

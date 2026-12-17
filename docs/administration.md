@@ -6,8 +6,8 @@ the session and checks the current database role. Guests receive 401; players
 receive 403. Signup cannot grant admin access. Players and administrators use
 the same rolling 180-day inactivity window, with no absolute age cutoff while
 active. Authenticated activity renews the database expiry roughly once a day.
-The browser coordinates cookie renewal with login, logout, and restore across
-tabs using Web Locks, preventing older responses from erasing a newer login.
+The browser coordinates cookie renewal with login, signup, logout, and restore
+across tabs using Web Locks, preventing older responses from erasing a newer login.
 Without Web Locks, the existing cookie remains usable until its expiry, after
 which sign-in is required. Sensitive backup operations require the current password.
 
@@ -27,9 +27,13 @@ go run ./cmd/admin -database data/goclick.db -user-id 42
 ```
 
 Use `-revoke` to remove access. The command refuses to remove the last admin.
+`-database` defaults to `GOCLICK_DATABASE`, or `data/goclick.db` when unset.
 Role changes are transactional, audited, and revoke the affected user's sessions.
-Running a grant for an account already holding that role is a no-op. The tool
-refuses to create a new database at a mistyped path.
+Running a grant or revoke for an account already in that state is a no-op. Use
+`-password-stdin` (separately from `-revoke`) to set a new password from a
+single line on stdin (8–72 bytes) without changing the admin role; it revokes
+the user's sessions and is audited as `password_set`. The tool refuses to create
+a new database at a mistyped path.
 
 Basaltwater builds `.basaltwater/bin/goclick-admin` alongside the server. Read
 its actual service account and database path as described below,
@@ -117,7 +121,7 @@ longer accepted; see the [intermediate-version migration procedure](migration.md
 
 The server checks supported schema objects, integrity, foreign keys, field
 types, password-hash format/cost, and timestamps before changing live data.
-For Go Click backups, extra tables, triggers, views, or incompatible schemas
+Extra tables, triggers, views, or incompatible schemas
 are rejected. The snapshot must contain at least one administrator; to recover an older snapshot
 without an admin, grant a role on an isolated copy with the operator command
 before uploading it. Original recovery files should remain untouched.

@@ -23,8 +23,8 @@ Open <http://localhost:8080>. The database is created at `data/goclick.db`.
 | `GOCLICK_SECURE_COOKIES` | `false` | Set `true` whenever the public site uses HTTPS |
 | `GOCLICK_TRUST_PROXY` | `false` | Trust `X-Real-IP` only from a loopback reverse proxy |
 | `GOCLICK_BACKUP_DIR` | `backups` beside the database | Private directory for automatic pre-restore recovery snapshots |
-| `GOCLICK_CLICKS_PER_MINUTE` | `320` | Online click attempts per account per minute; 0 selects the default |
-| `GOCLICK_CLICKS_PER_IP_MINUTE` | `360` | Online click attempts per client IP per minute; 0 selects the default |
+| `GOCLICK_CLICKS_PER_MINUTE` | `320` | Online click attempts per account per minute; 0 selects the default. Explicit values: 1–1000000 |
+| `GOCLICK_CLICKS_PER_IP_MINUTE` | `360` | Online click attempts per client IP per minute; 0 selects the default. Explicit values: 1–1000000 |
 | `GOCLICK_PASSWORD_CONCURRENCY` | `0` (automatic) | Simultaneous HTTP password operations; automatic uses half the Go CPUs, rounded down, with a minimum of 1 and maximum of 4. Explicit values: 1–64 |
 
 The server should be behind an HTTPS reverse proxy in production. With
@@ -73,6 +73,8 @@ authenticated account. The `button_achievements` mask contains bits 1 for a
 reconnect, 2 for a saved slack-cord click, 4 for an outlet reset, 8 for Rebound,
 16 for Hold that Thought, 32 for Off-Grid, 64 for the top socket, and 128 for
 the bottom socket. The two socket bits together earn Parallel Outlet.
+When at least one sound profile has been used on a saved click, `sound_profiles`
+contains the bitmask (1–63) of recorded profiles; otherwise it is omitted.
 
 The browser rechecks the game snapshot when it regains focus. A later return
 supersedes an older read still in flight. Changing accounts also updates an open
@@ -88,12 +90,15 @@ Button achievement requests require `X-GoClick-User-ID` and accept
 Reconnected. Successful clicks can award gesture badges through
 `X-GoClick-Button-Achievements` (a decimal mask of bits 2, 8, 16, and 32).
 Older clients can still use `X-GoClick-Cord-Slack: 1` for the slack badge.
+Clicks may also send `X-GoClick-Sound-Profile` (`classic`, `blip`, `clack`,
+`clunk`, `low-beep`, or `soft-chime`; invalid values return HTTP 400).
 These client-reported interactions award cosmetic badges.
 Returning online with an expired session clears cached account progress while
 preserving the independent local save.
 
 JSON request bodies are limited to 8 KiB. Legacy Rails paths (`/auth/login`,
-`/auth/signup`, `/me`, and `/entities/*`) are retained as transition aliases,
+`/auth/signup`, `/auth/logout`, `/me`, `/entities/current`, and
+`/entities/increment`) are retained as transition aliases,
 but authentication is cookie-based and old JWTs are not accepted. The Rails
 `/auth/refresh` and `/admin/*` endpoints are not compatibility aliases; Go Click
 has its own admin API described below.
@@ -128,9 +133,10 @@ create these overlaps; existing accounts keep their identities.
   together, and foreign keys remain enabled after a connection is replaced.
 - Mutations use Go's standard cross-origin protection, and cookies are HttpOnly and
   `SameSite=Strict`.
-- Login, signup, general requests, click submissions, public assets, and health
-  checks have independent in-memory rate limits. Add proxy-level limits for
-  multi-instance deployments.
+- General requests, click submissions, public assets, and health checks use
+  separate in-memory rate-limit buckets. Login, signup, and admin password
+  checks add stricter buckets on top of the general request limit. Add
+  proxy-level limits for multi-instance deployments.
 - Strict body/header limits, HTTP timeouts, parameterized SQL, security headers,
   HSTS in HTTPS mode, and transactional counter updates reduce common abuse and
   consistency risks.
@@ -179,8 +185,11 @@ go run ./cmd/admin -database data/goclick.db -username YOUR_USERNAME
 ```
 
 Sign in again and follow **Admin** in the account navigation, or open `/admin`.
-The operator command also accepts `-user-id` and supports `-revoke`; it refuses
-to revoke the last administrator. Role changes revoke that user's sessions.
+The operator command defaults `-database` to `GOCLICK_DATABASE` (then
+`data/goclick.db`), also accepts `-user-id`, supports `-revoke` (refusing to
+revoke the last administrator), and supports `-password-stdin` to set a user's
+password separately from role changes. Role and password changes revoke that
+user's sessions.
 Administrators stay signed in under the same activity-based policy as players;
 there is no separate eight-hour cutoff. Sensitive recovery operations still
 require the current password.
@@ -196,8 +205,9 @@ one transaction, and revokes all sessions. Administrative operations are audited
 Restore accepts Go Click SQLite backups only. Rails migration requires the
 intermediate version documented in [`migration.md`](migration.md).
 
-Activity history starts with this release; migrated all-time counters remain
-intact. [`administration.md`](administration.md) covers bootstrap
+Clicks predating activity recording remain in all-time counters; achievement
+unlock and explicit sign-out history start at schema 12.
+[`administration.md`](administration.md) covers bootstrap
 commands, the admin API, and production recovery details.
 
 Schema 7 stores calendar achievement progress alongside recent activity and
@@ -205,8 +215,10 @@ streak records. For older accounts, Go Click uses recorded clicks and saved
 streaks as evidence of past activity. Older offline saves have only their last
 click and streak counters for reconstructing this progress. Upgrades preserve
 accounts, sessions, counters, and archives. The panel accepts schema-2 through
-schema-10 backups. Schema 8 added persisted button interaction achievements.
+schema-12 backups. Schema 8 added persisted button interaction achievements.
 Schemas 9 and 10 expand their mask for click gestures and socket visits.
+Schema 11 added persisted click sound profiles (`click_sound_profiles`), and
+schema 12 added `sign_out` and `achievement` activity rows.
 
 See [`backups.md`](backups.md) for full SQLite backups, data checks,
 restore rehearsal, and session revocation during recovery. Deployment backups

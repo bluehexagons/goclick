@@ -200,8 +200,8 @@ The button’s lights flicker and fade as it loses power, leaving a muted brass
 finish. Its first appearance and each return of power run a short light
 sequence timed to the boot tones.
 TEST, RESET, and the plug movements have their own mechanical sounds under the
-same sound setting. A tap on the dangling plug toggles cord slack. A tap over
-either socket reconnects it. Reduced motion applies the final pose and light
+same sound setting. A tap on the dangling plug toggles cord slack. Holding the plug over either
+socket for three seconds—or tapping it while aligned—reconnects it. Reduced motion applies the final pose and light
 state immediately. The disconnected button still counts clicks. A refresh
 reseats the plug and preserves the badge.
 
@@ -254,7 +254,7 @@ while signed out opens the local game and saves the first click there.
 Share previews the current click total, daily, weekly, monthly, and yearly UTC
 streaks, and site link. Choose which fields to include, then use **Copy text**.
 Offline summaries are labeled separately. Clipboard failures leave a selectable
-preview for manual copying. Editing the preview or changing its language
+preview for manual copying. Changing the selected fields or changing its language
 invalidates an earlier copy confirmation, including a write still in progress.
 Gameplay labels avoid accidental selection and native dragging; form inputs,
 errors, technical help, and administrator data remain copyable.
@@ -296,16 +296,19 @@ browser profile. Close each context when finished.
 
 | Fixture | Export | Coverage |
 | --- | --- | --- |
-| `focus.browser.cjs` | `checkFocus(page, baseURL)` | Skip navigation, input modality, held keys, dialogs, hidden file picker |
-| `interaction.browser.cjs` | `checkInteraction(page, baseURL)` | Selection, native drag prevention, gameplay dragging, clipboard/manual sharing |
-| `language.browser.cjs` | `checkLanguage(page, baseURL)` | Gameplay and Options in all supported locales at 1280/320 px, Arabic sharing, next-click label restoration, reload persistence |
-| `local-save.browser.cjs` | `checkLocalSave(page, baseURL, options)` | Concurrent writes, replacement, and reloads across two tabs |
-| `pages.browser.cjs` | `checkPagesOffline(page, baseURL)` | Offline readiness in Options, reopening the Pages edition offline, achievements, and save persistence |
-| `renderer.browser.cjs` | Function passed to `page.evaluate` | Actual metal/engraving pixels and lettering illumination across tilts, finishes, and response progress |
+| `focus.browser.cjs` | Default: `checkFocus(page, baseURL)` | Skip navigation, input modality, held keys, dialogs, hidden file picker |
+| `interaction.browser.cjs` | Default: `checkInteraction(page, baseURL)` | Selection, native drag prevention, gameplay dragging, clipboard/manual sharing |
+| `language.browser.cjs` | Named: `{ checkLanguage }` (`checkLanguage(page, baseURL)`) | Gameplay and Options in all supported locales at 1280/320 px, Arabic sharing, next-click label restoration, reload persistence |
+| `local-save.browser.cjs` | Default: `checkLocalSave(page, baseURL, options)` | Concurrent writes, replacement, and reloads across two tabs |
+| `pages.browser.cjs` | Named: `{ checkPagesOffline }` (`checkPagesOffline(page, baseURL)`) | Offline readiness in Options, reopening the Pages edition offline, achievements, and save persistence |
+| `renderer.browser.cjs` | Default: function passed to `page.evaluate` | Actual metal/engraving pixels and lettering illumination across tilts, finishes, and response progress |
 
 For example, from the repository root with an isolated Playwright `page`:
 
 ```js
+const checkFocus = require("./internal/webapp/testdata/focus.browser.cjs");
+await checkFocus(page, "http://127.0.0.1:8080");
+
 const { checkLanguage } = require("./internal/webapp/testdata/language.browser.cjs");
 await checkLanguage(page, "http://127.0.0.1:8080");
 ```
