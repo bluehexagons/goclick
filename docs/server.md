@@ -250,15 +250,14 @@ plain-HTTP container testing, override `GOCLICK_SECURE_COOKIES=false`.
 ## Deploy with Basaltwater
 
 The repository includes a `basaltwater.json` manifest for Basaltwater. It builds the
-server and admin operator binaries on the target VM, assigns a stable internal port,
+server and admin operator binaries, assigns a stable internal port,
 keeps SQLite in Basaltwater's persistent service data directory, binds the
 service to loopback, and exposes a database-aware `/up` health check. Before
 each replacement deployment, Basaltwater verifies the old service is stopped,
 creates a consistent SQLite backup, and retains the latest 14 copies in a
 root-controlled directory that the Go Click service cannot modify.
 
-With the current Basaltwater target-build flow, Go is detected from `go.mod`
-and installed automatically when this repository is deployed:
+By default the target VM builds the release and Basaltwater installs Go there:
 
 ```bash
 basaltw setup server_web app.example.com deploy \
@@ -266,15 +265,22 @@ basaltw setup server_web app.example.com deploy \
   --deploy app.example.com https://github.com/bluehexagons/goclick.git
 ```
 
-Update the controller's Basaltwater installation before deploying this revision:
-the manifest uses `build_runtimes: ["go"]` to skip Node and Python provisioning.
-Older Basaltwater versions reject this field. Node remains a development/CI
+To build on a [saved builder](https://github.com/bluehexagons/basaltwater/blob/main/docs/services/deployments-selected-builder.md)
+instead, add `--build-on SAVED-BUILDER`. The target then receives only the files
+listed in the manifest's `artifacts`. Keep both `goclick` and `goclick-admin`
+there, since the [operator commands](administration.md#grant-access-from-the-host)
+run from the deployed release. The builder needs Go 1.27.5 or newer.
+
+The manifest uses `build_runtimes: ["go"]` to skip Node and Python provisioning.
+Node remains a development/CI
 tool for refreshing the committed frontend bundles; deployment does not rebuild
 them. The two release binaries are built together with `CGO_ENABLED=0`, so
 application builds require no C or C++ compiler.
 
 The first Go build still compiles the SQLite driver and can use substantial
-memory. Basaltwater keeps each application's Go build and module caches in
+memory. A saved builder starts each build with empty caches and a 1 GiB default
+memory limit; a cold build peaked at about 850 MiB there in December 2026. On the
+target, Basaltwater keeps each application's Go build and module caches in
 its persistent build account home; retain those caches between deployments.
 An unchanged repeat build should reuse the compiled dependencies. If a small VM
 is swapping during the Go build, lower compiler parallelism with

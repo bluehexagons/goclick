@@ -36,7 +36,11 @@ jobs:
           set -euo pipefail
           build_command="$(python3 -c 'import json; print(json.load(open("basaltwater.json"))["components"][0]["build"])')"
           CC=/bin/false CXX=/bin/false bash -euo pipefail -c "$build_command"
+          # Builder deployments deliver only the manifest's artifacts, so the
+          # operator command must be listed beside the server.
+          exports="$(python3 -c 'import json; print("\n".join(json.load(open("basaltwater.json"))["components"][0]["artifacts"]))')"
           for binary in goclick goclick-admin; do
+            grep -qxF ".basaltwater/bin/$binary" <<<"$exports"
             test -x ".basaltwater/bin/$binary"
             go version -m ".basaltwater/bin/$binary" | grep -q 'CGO_ENABLED=0'
           done
