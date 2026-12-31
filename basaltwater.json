@@ -20,5 +20,17 @@
       "sqlite_backup": "{{data_dir}}/goclick.db",
       "backup_retention": 14
     }
-  ]
+  ],
+  "live_checks": {
+    "site": {
+      "argv": [
+        "basaltw",
+        "manifest",
+        "check-site",
+        "https://clicker.bluehexagons.com/",
+        "https://bluehexagons.github.io/goclick/"
+      ],
+      "every": "6h"
+    }
+  }
 }
